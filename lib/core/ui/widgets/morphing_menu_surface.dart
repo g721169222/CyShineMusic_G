@@ -141,9 +141,6 @@ class MorphingMenuSurface extends StatelessWidget {
                   ? ui.lerpDouble(origin.shortestSide / 2, 24, frame.size)!
                   : 24 * shrinkScale,
             );
-            final contentBlur = isToolbar
-                ? frame.contentBlur
-                : 18 * (1 - frame.clarity);
             final surfaceOpacity = isToolbar
                 ? frame.surfaceOpacity
                 : frame.surface;
@@ -166,7 +163,7 @@ class MorphingMenuSurface extends StatelessWidget {
                         animationDuration: Duration.zero,
                         color: scheme.surfaceContainerHigh,
                         surfaceTintColor: Colors.transparent,
-                        elevation: 3 * frame.size.clamp(0.0, 1.0),
+                        elevation: 0,
                         shadowColor: scheme.shadow.withValues(alpha: 0.24),
                         shape: RoundedRectangleBorder(
                           borderRadius: radius,
@@ -242,14 +239,7 @@ class MorphingMenuSurface extends StatelessWidget {
                                     : rect.width / width,
                                 child: Opacity(
                                   opacity: contentOpacity,
-                                  child: ImageFiltered(
-                                    enabled: contentBlur > 0.01,
-                                    imageFilter: ui.ImageFilter.blur(
-                                      sigmaX: contentBlur,
-                                      sigmaY: contentBlur,
-                                    ),
-                                    child: child,
-                                  ),
+                                  child: child,
                                 ),
                               ),
                             ),

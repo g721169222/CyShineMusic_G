@@ -331,7 +331,7 @@ void main() {
           container.read(searchControllerProvider).response!.list.single.id,
           'album',
         );
-        controller.setCategory(SearchCategory.all);
+        controller.setCategory(SearchCategory.songs);
         expect(
           container.read(searchControllerProvider).response!.list.single.id,
           'overview',

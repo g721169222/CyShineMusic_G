@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../equalizer_store.dart';
+import '../../../core/ui/app_corner.dart';
 
 class EqualizerCurve extends StatelessWidget {
   const EqualizerCurve({super.key, required this.settings});
@@ -193,7 +194,7 @@ class _EqualizerCurvePainter extends CustomPainter {
         height: textPainter.height + 12,
       );
       canvas.drawRRect(
-        RRect.fromRectAndRadius(rect, const Radius.circular(12)),
+        RRect.fromRectAndRadius(rect, Radius.circular(appRectRadius)),
         Paint()..color = scheme.surfaceContainerHigh.withValues(alpha: 0.8),
       );
       textPainter.paint(canvas, Offset(rect.left + 12, rect.top + 6));

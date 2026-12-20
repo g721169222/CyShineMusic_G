@@ -6,9 +6,14 @@ import '../../../core/ui/app_toast.dart';
 import '../../settings/widgets/settings_menu.dart';
 
 class LogRecordingMenu extends StatefulWidget {
-  const LogRecordingMenu({super.key, this.menuId = 'log-recording-menu'});
+  const LogRecordingMenu({
+    super.key,
+    this.menuId = 'log-recording-menu',
+    this.autofocus = false,
+  });
 
   final String menuId;
+  final bool autofocus;
 
   @override
   State<LogRecordingMenu> createState() => _LogRecordingMenuState();
@@ -38,6 +43,8 @@ class _LogRecordingMenuState extends State<LogRecordingMenu> {
       builder: (context, enabled, _) => SettingsMenuAction(
         key: ValueKey(widget.menuId),
         menuId: widget.menuId,
+        autofocus: widget.autofocus,
+        debugLabel: widget.menuId,
         icon: Icons.receipt_long_outlined,
         title: '记录分类',
         multiSelect: true,

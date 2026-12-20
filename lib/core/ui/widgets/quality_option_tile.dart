@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
+import '../app_corner.dart';
+import '../focusable_tap.dart';
 import '../../models/enums.dart';
 import '../../models/music_info.dart';
 
@@ -11,52 +13,52 @@ class QualityOptionTile extends StatelessWidget {
     required this.selected,
     required this.onPressed,
     this.showSelection = true,
-    this.source,
+    this.autofocus = false,
   });
 
   final QualityOption option;
   final bool selected;
   final bool showSelection;
   final VoidCallback? onPressed;
-  final MusicSource? source;
+
+  /// 电视端弹窗打开后首项自动获得焦点。
+  final bool autofocus;
 
   @override
   Widget build(BuildContext context) {
     final size = option.size?.trim();
     final colors = prism.Theme.of(context).colorScheme;
-    return prism.DecorationListItem(
-      isSelected: selected,
+    return TvButtonFocus(
       onPressed: onPressed,
-      title: Text(qualityName(option.type, source: source)),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 10,
-        children: [
-          if (size != null && size.isNotEmpty)
-            Text(
-              size,
-              style: prism.AppTextStyle.subheadline
-                  .of(context)
-                  .copyWith(color: colors.onSurfaceVariant),
-            ),
-          if (showSelection)
-            selected
-                ? const prism.SelectionCheck()
-                : const SizedBox.square(dimension: prism.SelectionCheck.size),
-        ],
+      autofocus: autofocus,
+      borderRadius: BorderRadius.circular(appRectRadius),
+      child: prism.DecorationListItem(
+        isSelected: selected,
+        onPressed: onPressed,
+        title: Text(qualityName(option.type)),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 10,
+          children: [
+            if (size != null && size.isNotEmpty)
+              Text(
+                size,
+                style: prism.AppTextStyle.subheadline
+                    .of(context)
+                    .copyWith(color: colors.onSurfaceVariant),
+              ),
+            if (showSelection)
+              selected
+                  ? const prism.SelectionCheck()
+                  : const SizedBox.square(dimension: prism.SelectionCheck.size),
+          ],
+        ),
       ),
     );
   }
 }
 
-String qualityName(Quality quality, {MusicSource? source}) {
-  if (source == MusicSource.am) {
-    return switch (quality) {
-      Quality.hires || Quality.flac24bit => 'Hi-Res ALAC',
-      Quality.flac => '无损 ALAC',
-      _ => '高品质 AAC',
-    };
-  }
+String qualityName(Quality quality) {
   return switch (quality) {
     Quality.master => '母带音质',
     Quality.atmosPlus => 'Atmos Plus',

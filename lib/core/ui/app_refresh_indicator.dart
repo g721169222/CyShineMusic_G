@@ -332,7 +332,7 @@ class _ExpressiveRefreshBadge extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.all(_badgeShadowMargin),
       child: Material(
-        elevation: 3,
+        elevation: 0,
         shape: const CircleBorder(),
         color: scheme.surfaceContainerHigh,
         shadowColor: scheme.shadow.withValues(alpha: 0.6),

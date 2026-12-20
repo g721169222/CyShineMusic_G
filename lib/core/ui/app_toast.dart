@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:toastification/toastification.dart';
+import './app_corner.dart';
 
 enum AppToastType { info, success, warning, error }
 
@@ -214,17 +215,8 @@ class _ToastCapsule extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(10, 8, 14, 8),
       decoration: BoxDecoration(
         color: background,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(appRectRadius),
         border: Border.all(color: tone.color.withValues(alpha: 0.34)),
-        boxShadow: [
-          BoxShadow(
-            color: scheme.shadow.withValues(
-              alpha: scheme.brightness == Brightness.dark ? 0.26 : 0.12,
-            ),
-            blurRadius: 18,
-            offset: const Offset(0, 7),
-          ),
-        ],
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

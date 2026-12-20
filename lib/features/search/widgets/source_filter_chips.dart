@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../../core/models/enums.dart';
 import '../../../core/storage/settings_store.dart';
 import '../../../theme/app_motion.dart';
 import '../search_controller.dart';
+import '../../../core/ui/app_corner.dart';
 
 class SourceFilterChips extends ConsumerWidget {
   const SourceFilterChips({super.key});
@@ -60,35 +60,16 @@ class SourceFilterChips extends ConsumerWidget {
         );
       },
     );
-    final liquidGlass = prism.LiquidGlassScope.of(context);
-    final surface = liquidGlass
-        ? ClipRRect(
-            borderRadius: BorderRadius.circular(16),
-            child: prism.LiquidGlass(
-              borderRadius: BorderRadius.circular(16),
-              style: prism.LiquidGlassStyle.pill(
-                prism.Theme.of(context).colorScheme,
-              ),
-              child: content,
-            ),
-          )
-        : DecoratedBox(
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: scheme.outlineVariant.withValues(alpha: 0.28),
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: scheme.shadow.withValues(alpha: 0.07),
-                  blurRadius: 16,
-                  offset: const Offset(0, 5),
-                ),
-              ],
-            ),
-            child: content,
-          );
+    final surface = DecoratedBox(
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(appRectRadius),
+        border: Border.all(
+          color: scheme.outlineVariant.withValues(alpha: 0.28),
+        ),
+      ),
+      child: content,
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: SizedBox(
@@ -110,15 +91,8 @@ class _SourceSlidingIndicator extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: scheme.secondaryContainer.withValues(alpha: 0.9),
-          borderRadius: BorderRadius.circular(13),
+          borderRadius: BorderRadius.circular(appRectRadius),
           border: Border.all(color: scheme.primary.withValues(alpha: 0.10)),
-          boxShadow: [
-            BoxShadow(
-              color: scheme.primary.withValues(alpha: 0.10),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
         ),
       ),
     );
@@ -184,7 +158,7 @@ class _SourceChipState extends State<_SourceChip>
         excludeSemantics: true,
         child: Material(
           color: Colors.transparent,
-          borderRadius: BorderRadius.circular(13),
+          borderRadius: BorderRadius.circular(appRectRadius),
           clipBehavior: Clip.antiAlias,
           child: AnimatedBuilder(
             animation: _scale,
@@ -194,7 +168,7 @@ class _SourceChipState extends State<_SourceChip>
               onTap: widget.onTap,
               onHighlightChanged: (highlighted) =>
                   _springTo(highlighted ? 0.94 : 1),
-              borderRadius: BorderRadius.circular(13),
+              borderRadius: BorderRadius.circular(appRectRadius),
               overlayColor: WidgetStateProperty.resolveWith((states) {
                 if (states.contains(WidgetState.pressed)) {
                   return scheme.primary.withValues(alpha: 0.12);

@@ -8,8 +8,7 @@ import '../../../core/storage/settings_store.dart';
 import '../../../core/ui/cover_image_source.dart';
 import '../../shell/player_transition.dart';
 import '../player_controller.dart';
-
-const kSquareCoverRadiusFactor = 0.06;
+import '../../../core/ui/app_corner.dart';
 
 /// Album artwork that spins during playback unless square covers are enabled.
 ///
@@ -23,13 +22,11 @@ class SpinningCoverArt extends ConsumerStatefulWidget {
     required this.track,
     required this.size,
     required this.placeholder,
-    this.boxShadow,
   });
 
   final PlayerTrack track;
   final double size;
   final Widget placeholder;
-  final List<BoxShadow>? boxShadow;
 
   @override
   ConsumerState<SpinningCoverArt> createState() => _SpinningCoverArtState();
@@ -103,10 +100,7 @@ class _SpinningCoverArtState extends ConsumerState<SpinningCoverArt>
           height: widget.size,
           decoration: BoxDecoration(
             shape: square ? BoxShape.rectangle : BoxShape.circle,
-            borderRadius: square
-                ? BorderRadius.circular(widget.size * kSquareCoverRadiusFactor)
-                : null,
-            boxShadow: widget.boxShadow,
+            borderRadius: square ? BorderRadius.circular(appRectRadius) : null,
           ),
           clipBehavior: Clip.antiAlias,
           child: RepaintBoundary(

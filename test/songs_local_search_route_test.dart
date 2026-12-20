@@ -18,7 +18,11 @@ import 'helpers/prism_test_environment.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  setUp(
+    () => SharedPreferences.setMockInitialValues({
+      'navigation_mode': 'floating_capsule',
+    }),
+  );
 
   testWidgets('songs header opens local search in place', (tester) async {
     _useNarrowPhone(tester);

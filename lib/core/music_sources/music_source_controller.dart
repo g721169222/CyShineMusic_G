@@ -7,9 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/api_client.dart';
 import '../models/download_capabilities.dart';
-import '../models/apple_music_service.dart';
-import '../models/enums.dart';
-import '../storage/apple_music_card_store.dart';
 import '../services/app_logger.dart';
 import 'music_source_metadata_parser.dart';
 import 'music_source_models.dart';
@@ -23,7 +20,6 @@ class MusicSourceController extends AsyncNotifier<MusicSourceState> {
   bool _updating = false;
   int _pendingChanges = 0;
   Completer<void>? _updateCompleted;
-  bool _checkingAllUpdates = false;
 
   void _checkUpdating() {
     if (_updating) {
@@ -70,30 +66,6 @@ class MusicSourceController extends AsyncNotifier<MusicSourceState> {
     final refreshed = stored.copyWith(records: records);
     await _store.save(refreshed);
     return refreshed;
-  }
-
-  Future<void> checkAllForUpdates() async {
-    if (_checkingAllUpdates) return;
-    _checkingAllUpdates = true;
-    try {
-      final records = (await future).records;
-      for (final record in records) {
-        try {
-          await checkForUpdate(record.id);
-        } catch (_) {
-          // An unreachable source must not stop checking the remaining ones.
-          // Avoid logging exception text that may contain credential URLs.
-          await AppLogger.write(
-            'music-source-update',
-            'check failed for source ${record.id}',
-          );
-        }
-      }
-    } catch (_) {
-      await AppLogger.write('music-source-update', 'source list check failed');
-    } finally {
-      _checkingAllUpdates = false;
-    }
   }
 
   Future<bool> checkForUpdate(String id, {bool showAgain = false}) async {
@@ -559,32 +531,7 @@ final musicSourceControllerProvider =
     );
 
 final downloadCapabilitiesProvider = Provider<AsyncValue<DownloadCapabilities>>(
-  (ref) {
-    final local = ref.watch(musicSourceControllerProvider);
-    final service = ref.watch(
-      appleMusicServiceProvider.select((state) => state.asData?.value),
-    );
-    final card = service == null || service == AppleMusicService.directory
-        ? null
-        : ref.watch(
-            appleMusicCardFor(service).select((state) => state.asData?.value),
-          );
-    if (card == null || card.isEmpty) {
-      return local.whenData((state) => state.downloadCapabilities);
-    }
-    final capabilities =
-        local.valueOrNull?.downloadCapabilities ?? DownloadCapabilities.empty;
-    return AsyncData(
-      DownloadCapabilities(
-        sources: {
-          ...capabilities.sources,
-          MusicSource.am: kAppleMusicQualities,
-        },
-        availableSources: {
-          ...capabilities.availableSources,
-          MusicSource.am,
-        }.toList(),
-      ),
-    );
-  },
+  (ref) => ref
+      .watch(musicSourceControllerProvider)
+      .whenData((state) => state.downloadCapabilities),
 );

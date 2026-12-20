@@ -1,8 +1,12 @@
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
+
+import '../../../core/device/device_profile.dart';
+import '../../../core/ui/discovery_focus.dart';
+import '../../../core/ui/focusable_tap.dart';
+import '../../shell/widgets/scrolling_page_header.dart';
 import 'package:flutter/material.dart' as material show SearchController;
 import 'package:prism_ui/prism_ui.dart' as prism;
-import 'package:prism_ui/icons/icons.dart' as glyph;
+import '../../../core/ui/app_corner.dart';
 
 class NativeSearchField extends StatefulWidget {
   const NativeSearchField({
@@ -11,344 +15,158 @@ class NativeSearchField extends StatefulWidget {
     required this.onSubmitted,
     required this.onClear,
     required this.loading,
-    required this.suggestionsBuilder,
+    this.upFocusNode,
+    this.downFocusNode,
   });
 
   final material.SearchController controller;
   final ValueChanged<String> onSubmitted;
+
+  /// 只清除输入框内的文字，停留搜索页（不跳转发现页）。
   final VoidCallback onClear;
   final bool loading;
-  final Future<Iterable<Widget>> Function(
-    BuildContext context,
-    material.SearchController controller,
-  )
-  suggestionsBuilder;
+
+  /// 电视：输入框内按上键时把焦点交给的节点（一级搜索页顶行上键 → 导航条搜索按钮）。
+  final FocusNode? upFocusNode;
+
+  /// 电视：输入框内按下键时把焦点交给的节点（搜索页虚拟键盘的首键）。
+  final FocusNode? downFocusNode;
 
   @override
   State<NativeSearchField> createState() => _NativeSearchFieldState();
 }
 
+/// 直接在页面内输入的搜索框：点击即聚焦弹键盘，没有弹出的第二层输入框，
+/// 也没有搜索联想弹层。
 class _NativeSearchFieldState extends State<NativeSearchField> {
-  // Editing belongs to the search view. A focusable anchor can regain focus
-  // when platform-menu local history changes and reopen the keyboard.
-  final _barFocusNode = FocusNode(
-    debugLabel: 'search-anchor',
-    canRequestFocus: false,
-  );
+  // 遥控器/鼠标都可直接落焦到输入框，输入法随焦点弹出。
+  final _focusNode = FocusNode(debugLabel: 'search-inline-field');
+
+  @override
+  void initState() {
+    super.initState();
+    // 电视：胶囊「搜索」确认后按名称寻焦落到这里。
+    PlayerFocusRelay.bind(searchFieldFocusKey, _focusNode);
+  }
 
   @override
   void dispose() {
-    _barFocusNode.dispose();
+    PlayerFocusRelay.unbind(searchFieldFocusKey, _focusNode);
+    _focusNode.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final liquidGlass = prism.LiquidGlassScope.of(context);
-    final textStyle = WidgetStatePropertyAll(
-      TextStyle(
-        color: scheme.onSurface,
-        fontSize: 14,
-        fontWeight: FontWeight.w500,
-        height: 1.1,
-        letterSpacing: 0,
-      ),
-    );
-    final hintStyle = WidgetStatePropertyAll(
-      TextStyle(
-        color: scheme.onSurfaceVariant.withValues(alpha: 0.76),
-        fontSize: 13,
-        fontWeight: FontWeight.w500,
-        height: 1.1,
-      ),
-    );
-    final shape = WidgetStatePropertyAll(
-      RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-    );
-    final anchor = SearchAnchor(
-      searchController: widget.controller,
-      isFullScreen: false,
-      // A null leading restores SearchAnchor's default back button.
-      viewLeading: const SizedBox.shrink(),
-      viewOnSubmitted: widget.onSubmitted,
-      viewHintText: '搜索歌曲、艺人、歌单、专辑',
-      viewBackgroundColor: scheme.surface,
-      viewElevation: 0,
-      viewShape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(24),
-      ),
-      viewSide: BorderSide(
-        color: scheme.outlineVariant.withValues(alpha: 0.34),
-      ),
-      dividerColor: scheme.outlineVariant.withValues(alpha: 0.28),
-      viewBarPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-      headerHeight: 56,
-      headerTextStyle: textStyle.value,
-      headerHintStyle: hintStyle.value,
-      viewConstraints: BoxConstraints(
-        maxHeight: math.min(MediaQuery.sizeOf(context).height * 0.62, 600),
-      ),
-      viewTrailing: [_SearchViewTrailing(controller: widget.controller)],
-      shrinkWrap: true,
-      textCapitalization: TextCapitalization.none,
+    final isTv = DeviceKindScope.maybeOf(context) == DeviceKind.tv;
+    // 字号与发现页「官方排行榜」一致（titleMedium + w700）。
+    final base = Theme.of(context).textTheme.titleMedium;
+    final field = TextField(
+      textAlignVertical: TextAlignVertical.center,
+      controller: widget.controller,
+      focusNode: _focusNode,
+      autofocus: false,
       textInputAction: TextInputAction.search,
+      textCapitalization: TextCapitalization.none,
       keyboardType: TextInputType.text,
-      suggestionsBuilder: widget.suggestionsBuilder,
-      builder: (context, searchController) {
-        final bar = SearchBar(
-          controller: searchController,
-          focusNode: _barFocusNode,
-          readOnly: true,
-          onTap: searchController.openView,
-          hintText: '搜索歌曲、艺人、歌单、专辑',
-          leading: Icon(
-            Icons.search_rounded,
-            color: scheme.onSurfaceVariant,
-            size: 20,
-          ),
-          trailing: [
-            _SearchTrailing(
-              controller: widget.controller,
-              loading: widget.loading,
-              onClear: widget.onClear,
-            ),
-          ],
-          elevation: const WidgetStatePropertyAll(0),
-          // GooSurface owns the background. Keeping the Material field clear
-          // lets the backdrop and its rim show through instead of stacking an
-          // opaque SearchBar fill over the liquid pane.
-          backgroundColor: const WidgetStatePropertyAll(Colors.transparent),
-          overlayColor: WidgetStateProperty.resolveWith((states) {
-            if (states.contains(WidgetState.pressed)) {
-              return scheme.primary.withValues(alpha: 0.08);
-            }
-            if (states.contains(WidgetState.hovered) ||
-                states.contains(WidgetState.focused)) {
-              return scheme.primary.withValues(alpha: 0.05);
-            }
-            return Colors.transparent;
-          }),
-          side: const WidgetStatePropertyAll(BorderSide.none),
-          shape: shape,
-          padding: const WidgetStatePropertyAll(
-            EdgeInsetsDirectional.fromSTEB(12, 0, 6, 0),
-          ),
-          textStyle: textStyle,
-          hintStyle: hintStyle,
-          constraints: const BoxConstraints(minHeight: 52, maxHeight: 52),
-          textCapitalization: TextCapitalization.none,
-          textInputAction: TextInputAction.search,
-          keyboardType: TextInputType.text,
-        );
-        final surface = liquidGlass
-            ? prism.LiquidGlass(
-                borderRadius: BorderRadius.circular(18),
-                style: prism.LiquidGlassStyle.regular(
-                  prism.Theme.of(context).colorScheme,
-                ).copyWith(hazeBlur: 10),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: scheme.surfaceContainerHigh.withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(
-                      color: scheme.outline.withValues(alpha: 0.16),
-                    ),
-                  ),
-                  child: bar,
-                ),
-              )
-            : DecoratedBox(
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerHigh,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(
-                    color: scheme.outlineVariant.withValues(alpha: 0.34),
-                  ),
-                ),
-                child: bar,
-              );
-        return prism.ElasticPress(child: surface);
-      },
-    );
-    // SearchAnchor captures Theme for its popup's separate header SearchBar.
-    // Let the shared panel provide its outline and corner clipping.
-    return Theme(
-      data: Theme.of(context).copyWith(
-        searchBarTheme: SearchBarTheme.of(context).copyWith(
-          side: const WidgetStatePropertyAll(BorderSide.none),
-          shape: const WidgetStatePropertyAll(RoundedRectangleBorder()),
-        ),
+      onSubmitted: widget.onSubmitted,
+      cursorColor: scheme.primary,
+      style: base?.copyWith(
+        color: scheme.onSurface,
+        fontWeight: FontWeight.w500,
+        height: 1.1,
       ),
-      child: anchor,
-    );
-  }
-}
-
-class _SearchViewTrailing extends StatelessWidget {
-  const _SearchViewTrailing({required this.controller});
-
-  final material.SearchController controller;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return ValueListenableBuilder<TextEditingValue>(
-      valueListenable: controller,
-      builder: (context, value, _) {
-        final hasText = value.text.isNotEmpty;
-        return prism.ElasticPress(
-          child: prism.IconButton(
-            tooltip: hasText ? '清除搜索' : '关闭搜索',
-            onPressed: () {
-              if (hasText) {
-                controller.clear();
-              } else {
-                controller.closeView(controller.text);
-              }
-            },
-            style: prism.ButtonStyle.from(
-              foregroundColor: scheme.onSurfaceVariant,
-              fixedSize: const Size.square(44),
-              minimumSize: const Size.square(44),
-              padding: EdgeInsets.zero,
-              tapTargetSize: prism.TapTargetSize.shrinkWrap,
-              pressLook: prism.PressLook.none,
-            ),
-            icon: glyph.GlyphIcon(
-              hasText ? glyph.Glyphs.clearField : glyph.Glyphs.close,
-              size: 21,
-              fill: 1,
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _SearchTrailing extends StatelessWidget {
-  const _SearchTrailing({
-    required this.controller,
-    required this.loading,
-    required this.onClear,
-  });
-
-  final material.SearchController controller;
-  final bool loading;
-  final VoidCallback onClear;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return SizedBox.square(
-      dimension: 36,
-      child: Center(
-        child: ValueListenableBuilder<TextEditingValue>(
-          valueListenable: controller,
-          builder: (context, value, _) {
-            if (value.text.isEmpty) {
-              return const SizedBox.shrink(key: ValueKey('empty'));
-            }
-            final icon = loading
-                ? SizedBox.square(
-                    key: const ValueKey('loading-cancel'),
-                    dimension: 20,
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: scheme.primary,
-                        ),
-                        Icon(
-                          Icons.close_rounded,
-                          size: 12,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ],
-                    ),
-                  )
-                : const glyph.GlyphIcon(
-                    glyph.Glyphs.clearField,
-                    size: 20,
-                    fill: 1,
-                  );
-            return prism.ElasticPress(
-              child: prism.IconButton(
-                key: const ValueKey('clear'),
-                tooltip: loading ? '取消搜索' : '清除',
-                onPressed: onClear,
-                style: prism.ButtonStyle.from(
-                  foregroundColor: scheme.onSurfaceVariant,
-                  fixedSize: const Size.square(36),
-                  minimumSize: const Size.square(36),
-                  padding: EdgeInsets.zero,
-                  tapTargetSize: prism.TapTargetSize.shrinkWrap,
-                  pressLook: prism.PressLook.none,
-                ),
-                icon: icon,
-              ),
-            );
-          },
+      decoration: InputDecoration(
+        isDense: true,
+        filled: false,
+        border: InputBorder.none,
+        enabledBorder: InputBorder.none,
+        focusedBorder: InputBorder.none,
+        contentPadding: EdgeInsets.zero,
+        hintText: '搜索歌曲、艺人、歌单、专辑',
+        hintStyle: base?.copyWith(
+          color: scheme.onSurfaceVariant.withValues(alpha: 0.76),
+          fontWeight: FontWeight.w500,
+          height: 1.1,
         ),
-      ),
-    );
-  }
-}
-
-class SearchSuggestionTile extends StatelessWidget {
-  const SearchSuggestionTile({
-    super.key,
-    required this.text,
-    required this.onTap,
-    required this.onComplete,
-  });
-
-  final String text;
-  final VoidCallback onTap;
-  final VoidCallback onComplete;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return ListTile(
-      minTileHeight: 54,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 18),
-      minLeadingWidth: 34,
-      leading: Container(
-        width: 34,
-        height: 34,
-        decoration: BoxDecoration(
-          color: scheme.surfaceContainerHighest,
-          shape: BoxShape.circle,
-        ),
-        child: Icon(
+        prefixIcon: Icon(
           Icons.search_rounded,
           color: scheme.onSurfaceVariant,
-          size: 18,
+          size: 20,
+        ),
+        prefixIconConstraints: const BoxConstraints(
+          minWidth: 40,
+          minHeight: 40,
         ),
       ),
-      title: Text(
-        text,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          color: scheme.onSurface,
-          fontSize: 14.5,
-          fontWeight: FontWeight.w500,
-          letterSpacing: -0.05,
+    );
+    // 与平台切换按钮同款胶囊底色。
+    // 清除按钮放在输入框与平台切换按钮之间，因此这里只占输入框本体。
+    // 搜索框强制全圆角胶囊（不跟随「设置 → 圆角尺寸」）。
+    Widget capsule = CapsuleSurface(
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      radius: kPillCornerRadius,
+      child: SizedBox(height: 40, child: field),
+    );
+    if (isTv) {
+      // 电视：搜索框落焦时画一圈主题色描边，遥控器焦点位置一眼可见。
+      capsule = ListenableBuilder(
+        listenable: _focusNode,
+        builder: (context, child) => DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(kPillCornerRadius),
+            border: Border.all(
+              color: _focusNode.hasFocus ? scheme.primary : Colors.transparent,
+              width: 2.5,
+            ),
+          ),
+          child: child,
         ),
-      ),
-      trailing: IconButton(
-        tooltip: '补全',
-        icon: const Icon(Icons.north_west_rounded),
-        iconSize: 19,
-        color: scheme.onSurfaceVariant,
-        visualDensity: VisualDensity.compact,
-        onPressed: onComplete,
-      ),
-      onTap: onTap,
+        child: capsule,
+      );
+    }
+    final row = Row(
+      children: [
+        Expanded(child: capsule),
+        const SizedBox(width: 6),
+        // 清除键常驻显示：样式与歌单详情页左上角返回键一致
+        // （TonalButton bar 尺寸 + 弹性按压）。
+        // 圆形清除按钮：遥控器可选中，确认键清空搜索内容。
+        TvButtonFocus(
+          onPressed: widget.onClear,
+          borderRadius: pillBorderRadius,
+          child: SizedBox.square(
+            dimension: 40,
+            child: Center(
+              child: prism.TonalButtonTheme(
+                size: prism.TonalButtonSize.bar,
+                child: prism.ElasticPress(
+                  child: prism.IconButton(
+                    key: const ValueKey('search-inline-clear'),
+                    tooltip: '清除搜索内容',
+                    onPressed: widget.onClear,
+                    // 图标颜色与胶囊里未选中的图标一致（onSurfaceVariant），
+                    // 不再用主题色高亮。
+                    style: prism.ButtonStyle.from(
+                      foregroundColor: scheme.onSurfaceVariant,
+                      tapTargetSize: prism.TapTargetSize.padded,
+                    ),
+                    icon: const Icon(Icons.cancel_rounded, size: 20),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+    if (!isTv) return row;
+    // 电视：输入框里按上/下键不移动光标，下键交给下方虚拟键盘。
+    return TvTextFocusEscape(
+      upFocusNode: widget.upFocusNode,
+      downFocusNode: widget.downFocusNode,
+      child: row,
     );
   }
 }

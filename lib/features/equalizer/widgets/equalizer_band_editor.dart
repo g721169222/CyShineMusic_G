@@ -52,6 +52,8 @@ Future<EqualizerBandEditorResult?> showEqualizerBandEditor(
               SettingsGroup(
                 children: [
                   SettingsSwitchAction(
+                    autofocus: true,
+                    debugLabel: 'equalizer-band-enabled-switch',
                     icon: Icons.graphic_eq_rounded,
                     title: '启用此频段',
                     value: enabled,

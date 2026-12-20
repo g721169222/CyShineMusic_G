@@ -5,12 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/dio_factory.dart';
 import '../../core/api/music_api.dart';
-import '../../core/models/apple_music_service.dart';
 import '../../core/models/enums.dart';
+import '../../core/models/catalog_result.dart';
 import '../../core/models/search_response.dart';
 import '../../core/models/search_category.dart';
 import '../../core/services/app_logger.dart';
-import '../../core/storage/apple_music_card_store.dart';
 import '../../core/storage/settings_store.dart';
 
 class SearchQuery {
@@ -18,7 +17,7 @@ class SearchQuery {
     required this.keyword,
     required this.source,
     required this.page,
-    this.category = SearchCategory.all,
+    this.category = SearchCategory.songs,
   });
 
   final String keyword;
@@ -53,10 +52,11 @@ class SearchQuery {
 class SearchState {
   const SearchState({
     this.keyword = '',
-    this.category = SearchCategory.all,
+    this.category = SearchCategory.songs,
     this.source = MusicSource.all,
     this.page = 1,
     this.loading = false,
+    this.loadingMore = false,
     this.error,
     this.response,
     this.searchActive = false,
@@ -67,12 +67,20 @@ class SearchState {
   final MusicSource source;
   final int page;
   final bool loading;
+
+  /// 正在加载下一页（向下滚动/焦点到底时追加 30 项），不遮挡已显示结果。
+  final bool loadingMore;
   final String? error;
   final SearchResponse? response;
   final bool searchActive;
 
-  bool get isSearchActive =>
-      searchActive || loading || response != null || keyword.trim().isNotEmpty;
+  /// 当前是否在显示「搜索结果」视图。只由 [searchActive] 决定：
+  /// 保存着上一次的搜索（关键词 + 结果）时也可以回到发现页，
+  /// 再点「搜索」就能原样看到这份结果。
+  bool get isSearchActive => searchActive;
+
+  /// 是否已经有搜索内容（关键词或结果），用于决定「搜索」按钮是否复原旧结果。
+  bool get hasSearchContent => keyword.trim().isNotEmpty || response != null;
 
   SearchState copyWith({
     SearchCategory? category,
@@ -80,6 +88,7 @@ class SearchState {
     MusicSource? source,
     int? page,
     bool? loading,
+    bool? loadingMore,
     Object? error = _sentinel,
     Object? response = _sentinel,
     bool? searchActive,
@@ -89,6 +98,7 @@ class SearchState {
     source: source ?? this.source,
     page: page ?? this.page,
     loading: loading ?? this.loading,
+    loadingMore: loadingMore ?? this.loadingMore,
     error: identical(error, _sentinel) ? this.error : error as String?,
     response: identical(response, _sentinel)
         ? this.response
@@ -97,6 +107,21 @@ class SearchState {
   );
 
   static const _sentinel = Object();
+}
+
+/// 搜索会话的进程内快照：provider 被重建（音源状态刷新、页面重建等）时，
+/// 用它把上一次的关键词与结果接回来。只有清除按钮 / 回到发现 / 重启才丢。
+class SearchSessionSnapshot {
+  static SearchState? state;
+  static final Map<SearchQuery, SearchResponse> responses =
+      <SearchQuery, SearchResponse>{};
+  static final Map<SearchCategory, int> categoryPages = <SearchCategory, int>{};
+
+  static void reset() {
+    state = null;
+    responses.clear();
+    categoryPages.clear();
+  }
 }
 
 class SearchController extends Notifier<SearchState> {
@@ -110,6 +135,14 @@ class SearchController extends Notifier<SearchState> {
 
   @override
   SearchState build() {
+    if (SearchSessionSnapshot.responses.isNotEmpty) {
+      _responseCache.addAll(SearchSessionSnapshot.responses);
+    }
+    if (SearchSessionSnapshot.categoryPages.isNotEmpty) {
+      _categoryPages.addAll(SearchSessionSnapshot.categoryPages);
+    }
+    // ignore: deprecated_member_use
+    ref.listenSelf((previous, next) => SearchSessionSnapshot.state = next);
     ref.onDispose(() {
       _activeRequest = null;
       _settingsRevision++;
@@ -127,30 +160,35 @@ class SearchController extends Notifier<SearchState> {
       _responseCache.removeWhere(
         (query, _) =>
             query.source == MusicSource.all ||
-            query.source == MusicSource.am ||
             (query.source != MusicSource.all && !next.contains(query.source)),
       );
-      final activeSource = state.isSearchActive
+      final hasSearch = state.hasSearchContent;
+      final activeSource = hasSearch
           ? _sourceEnabled(state.source, next)
                 ? state.source
                 : _defaultSearchSource(next)
           : _defaultSearchSource(next);
       final keyword = state.keyword;
+      final shouldResearch =
+          hasSearch &&
+          activeSource != state.source &&
+          keyword.trim().isNotEmpty;
+      // 音源状态刷新（启动检查、开关音源）不应把已有结果清空：保留旧结果，
+      // 新结果回来后再替换，避免切页面时出现空白。
       state = state.copyWith(
         source: activeSource,
         page: 1,
         loading: false,
         error: null,
-        response: null,
       );
-      if (keyword.trim().isNotEmpty) {
+      if (shouldResearch) {
         unawaited(search(keyword: keyword, source: activeSource));
       }
     });
     ref.listen<MusicSource>(
       settingsProvider.select((settings) => settings.defaultSearchSource),
       (previous, next) {
-        if (state.isSearchActive) return;
+        if (state.hasSearchContent) return;
         final source = _defaultSearchSource();
         if (state.source == source) return;
         state = state.copyWith(source: source);
@@ -173,33 +211,11 @@ class SearchController extends Notifier<SearchState> {
         }
       },
     );
-    ref.listen<AsyncValue<AppleMusicService>>(appleMusicServiceProvider, (
-      previous,
-      next,
-    ) {
-      final service = next.asData?.value;
-      final priorService = previous?.valueOrNull;
-      if (service == null || priorService == null || priorService == service) {
-        return;
-      }
-      bool usesApple(MusicSource source) =>
-          source == MusicSource.am || source == MusicSource.all;
-      _settingsRevision++;
-      _responseCache.removeWhere((query, _) => usesApple(query.source));
-      _inFlight.removeWhere((query, _) => usesApple(query.source));
-      if (!usesApple(state.source) || !state.isSearchActive) return;
-      _activeRequest = Object();
-      _categoryPages.clear();
-      state = state.copyWith(
-        page: 1,
-        loading: false,
-        error: null,
-        response: null,
-      );
-      if (state.keyword.trim().isNotEmpty) {
-        unawaited(search(keyword: state.keyword, source: state.source));
-      }
-    });
+    final restored = SearchSessionSnapshot.state;
+    if (restored != null) {
+      // 快照里可能残留着「加载中」，复原时必须落回静止态。
+      return restored.copyWith(loading: false, loadingMore: false, error: null);
+    }
     return SearchState(source: _defaultSearchSource());
   }
 
@@ -216,16 +232,17 @@ class SearchController extends Notifier<SearchState> {
 
   void setCategory(SearchCategory category) {
     if (category == state.category) return;
-    _categoryPages[state.category] = state.page;
-    final page = _categoryPages[category] ?? 1;
+    // 每个分类都从第一页（前 30 项）重新开始，之后滚动到底逐页追加。
+    _categoryPages.clear();
     state = state.copyWith(
       category: category,
-      page: page,
+      page: 1,
+      loadingMore: false,
       response: null,
       error: null,
     );
     if (state.keyword.isNotEmpty) {
-      unawaited(search(keyword: state.keyword, page: page));
+      unawaited(search(keyword: state.keyword, page: 1));
     }
   }
 
@@ -258,14 +275,17 @@ class SearchController extends Notifier<SearchState> {
     final request = Object();
     _activeRequest = request;
 
+    // 一律保留已有结果：新结果回来再替换，中途任何页面切换都不会变空白。
+    final keepResponse = state.response != null;
     state = state.copyWith(
       keyword: cleaned,
       source: activeSource,
       page: page,
       loading: false,
+      loadingMore: false,
       error: null,
       searchActive: true,
-      response: null,
+      response: keepResponse ? state.response : null,
     );
 
     final cached = _responseCache[query];
@@ -308,6 +328,7 @@ class SearchController extends Notifier<SearchState> {
           _responseCache.remove(_responseCache.keys.first);
         }
         _responseCache[query] = result;
+        SearchSessionSnapshot.responses[query] = result;
       }
       if (!identical(request, _activeRequest)) return;
       unawaited(
@@ -345,6 +366,103 @@ class SearchController extends Notifier<SearchState> {
     }
   }
 
+  /// 向下滚动到底 / 遥控器焦点到底时追加下一页（每页 30 项），
+  /// 结果合并到当前列表末尾；已在加载或没有更多时直接忽略。
+  Future<void> loadMore() async {
+    final current = state;
+    final prev = current.response;
+    if (current.loading || current.loadingMore) return;
+    if (prev == null) return;
+    if (current.keyword.trim().isEmpty) return;
+    if (prev.allPage <= current.page) return;
+    final nextPage = current.page + 1;
+    final category = current.category;
+    final keyword = current.keyword.trim();
+    final source = current.source;
+    final request = Object();
+    _activeRequest = request;
+    state = current.copyWith(loadingMore: true);
+    try {
+      final result = await ref
+          .read(musicApiProvider)
+          .searchContent(
+            keyword: keyword,
+            source: source,
+            category: category,
+            page: nextPage,
+          );
+      if (!identical(request, _activeRequest)) return;
+      final latest = state;
+      final base = latest.response ?? prev;
+      final merged = _mergePage(base, result, category, nextPage);
+      state = latest.copyWith(
+        loadingMore: false,
+        page: nextPage,
+        response: merged,
+      );
+      unawaited(
+        AppLogger.write(
+          'search',
+          'MORE keyword="$keyword" source=${source.code} '
+              'page=$nextPage count=${merged.visibleCount}',
+        ),
+      );
+    } catch (e) {
+      if (!identical(request, _activeRequest)) return;
+      unawaited(
+        AppLogger.write(
+          'search',
+          'MORE_FAIL keyword="$keyword" source=${source.code} '
+              'page=$nextPage error=$e',
+        ),
+      );
+      state = state.copyWith(loadingMore: false);
+    }
+  }
+
+  SearchResponse _mergePage(
+    SearchResponse prev,
+    SearchResponse next,
+    SearchCategory category,
+    int page,
+  ) {
+    if (category == SearchCategory.songs) {
+      final seen = prev.list.map((m) => '${m.source.code}:${m.id}').toSet();
+      final appended = next.list.where(
+        (m) => seen.add('${m.source.code}:${m.id}'),
+      );
+      return SearchResponse(
+        list: [...prev.list, ...appended],
+        page: page,
+        limit: next.limit,
+        allPage: next.allPage,
+        total: next.total > prev.total ? next.total : prev.total,
+        source: next.source,
+        catalog: prev.catalog,
+        notices: prev.notices,
+      );
+    }
+    final oldItems = prev.catalog[category] ?? const <CatalogItem>[];
+    final seen = oldItems.map((item) => item.key).toSet();
+    final added = (next.catalog[category] ?? const <CatalogItem>[])
+        .where((item) => seen.add(item.key))
+        .toList(growable: false);
+    final mergedCatalog = Map<SearchCategory, List<CatalogItem>>.of(
+      prev.catalog,
+    );
+    mergedCatalog[category] = [...oldItems, ...added];
+    return SearchResponse(
+      list: prev.list,
+      page: page,
+      limit: next.limit,
+      allPage: next.allPage,
+      total: next.total > prev.total ? next.total : prev.total,
+      source: prev.source,
+      catalog: mergedCatalog,
+      notices: prev.notices,
+    );
+  }
+
   void retry() {
     _responseCache.remove(
       SearchQuery(
@@ -361,10 +479,36 @@ class SearchController extends Notifier<SearchState> {
     if (state.error != null) state = state.copyWith(error: null);
   }
 
-  void resetToDiscovery() {
+  /// 从胶囊「搜索」进入搜索页：已经有搜索词或结果时原样保留，页面之间来回
+  /// 切换不丢结果；只有搜索框右侧的清除按钮才会清空。
+  void openSearchPage() {
+    if (state.hasSearchContent) {
+      if (!state.searchActive) state = state.copyWith(searchActive: true);
+      return;
+    }
     _categoryPages.clear();
     _activeRequest = Object();
-    state = SearchState(source: _defaultSearchSource());
+    state = SearchState(
+      source: _defaultSearchSource(),
+      category: SearchCategory.songs,
+      searchActive: true,
+    );
+  }
+
+  /// 搜索框右侧的清除按钮：关键词与结果一起清空，回到输入提示。
+  void clearResults() {
+    _categoryPages.clear();
+    _activeRequest = Object();
+    _responseCache.clear();
+    _inFlight.clear();
+    state = SearchState(source: _defaultSearchSource(), searchActive: true);
+  }
+
+  /// 从搜索页回发现页：只切视图，**不**清空关键词与结果。
+  /// 只有搜索框右侧的清除按钮（[clearResults]）才会把搜索清掉。
+  void resetToDiscovery() {
+    if (!state.searchActive) return;
+    state = state.copyWith(searchActive: false, loading: false, error: null);
   }
 
   bool _sourceEnabled(MusicSource source, Set<MusicSource> enabled) =>

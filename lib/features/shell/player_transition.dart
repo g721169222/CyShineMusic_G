@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../core/platform/screen_corners.dart';
+import '../../core/ui/app_corner.dart';
 
 abstract final class PlayerMotion {
   static const stiffness = 438.64905;
@@ -20,6 +21,7 @@ abstract final class PlayerMotion {
     Size viewport,
     double progress, {
     List<double> screenRadii = const [0, 0, 0, 0],
+    double? cornerRadius,
   }) {
     final p = progress.clamp(0.0, 1.0);
     final end = Offset.zero & viewport;
@@ -29,7 +31,8 @@ abstract final class PlayerMotion {
       return RRect.fromRectAndRadius(rect, Radius.zero);
     }
     double diagonal(Rect r) => r.size.bottomRight(Offset.zero).distance;
-    final startRadius = start.shortestSide / 2 / diagonal(start);
+    final startRadius =
+        (cornerRadius ?? start.shortestSide / 2) / diagonal(start);
     final endDiagonal = diagonal(end);
     double radiusAt(double radius, double t) =>
         (startRadius * (1 - t) + radius / endDiagonal * t) *
@@ -178,6 +181,7 @@ class PlayerTransition extends ChangeNotifier {
   final fullCoverKey = GlobalKey(debugLabel: 'player-full-cover-anchor');
   final pageKey = GlobalKey(debugLabel: 'player-full-page-anchor');
   Rect? collapsedSurface, miniCover, fullCover;
+  double sourceCornerRadius = kAppRectRadiusDefault;
   Size viewport = Size.zero;
   double bottomInset = 0;
   double devicePixelRatio = 1;
@@ -201,6 +205,7 @@ class PlayerTransition extends ChangeNotifier {
     viewport,
     progress.value,
     screenRadii: screenCorners.radiiFor(viewport, devicePixelRatio),
+    cornerRadius: sourceCornerRadius,
   );
   double get cornerBlend =>
       screenCorners.radiiFor(viewport, devicePixelRatio).any((r) => r > 0)

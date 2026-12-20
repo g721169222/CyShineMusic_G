@@ -1,23 +1,22 @@
 import 'dart:math' as math;
-import 'dart:ui';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+
+import '../../../core/ui/car_display_layout.dart';
+import '../../../core/ui/content_padding.dart';
+import '../../../core/ui/focusable_tap.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../core/storage/settings_store.dart';
-import '../../../core/ui/artwork_colors.dart';
 import '../../../core/ui/container_transform.dart';
 import '../../../core/ui/cover_image_source.dart';
 import '../../../core/ui/cover_placeholder.dart';
-import '../../../core/ui/route_settle.dart';
 import '../../../core/ui/widgets/app_navigation_button.dart';
 import '../../../core/ui/widgets/spring_artwork_hero.dart';
 import '../../../theme/app_motion.dart';
-import '../../../theme/app_theme.dart';
 import '../../shell/widgets/scrolling_page_header.dart';
+import '../../../core/ui/app_corner.dart';
 
 ImageProvider<Object>? networkPlaylistArtworkProvider(
   String? rawUrl, {
@@ -31,216 +30,34 @@ ImageProvider<Object>? networkPlaylistArtworkProvider(
   );
 }
 
-class PlaylistArtworkTheme extends ConsumerStatefulWidget {
-  const PlaylistArtworkTheme({
-    super.key,
-    required this.artworkProvider,
-    required this.cacheKey,
-    required this.child,
-    this.immersiveStatusBar = true,
-  });
-
-  final ImageProvider<Object>? artworkProvider;
-  final String cacheKey;
-  final Widget child;
-
-  /// true = 状态栏图标恒用浅色（压在头图暗色 scrim 上）；
-  /// false = 跟随主题亮度（宽屏分栏没有头图垫底）。
-  final bool immersiveStatusBar;
-
-  @override
-  ConsumerState<PlaylistArtworkTheme> createState() =>
-      _PlaylistArtworkThemeState();
-}
-
-typedef _ArtworkSchemeCacheKey = ({
-  String cacheKey,
-  ImageProvider<Object> provider,
-  Brightness brightness,
-});
-
-class _PlaylistArtworkThemeState extends ConsumerState<PlaylistArtworkTheme> {
-  static const _schemeCacheLimit = 48;
-  static final Map<_ArtworkSchemeCacheKey, ColorScheme> _resolvedSchemes = {};
-  static final Map<_ArtworkSchemeCacheKey, Future<ColorScheme?>>
-  _pendingSchemes = {};
-
-  ColorScheme? _scheme;
-  _ArtworkSchemeCacheKey? _activeRequestKey;
-
-  /// 由 [_scheme] 生成的主题。构建完整 ThemeData 不便宜，页面每次重建
-  /// （搜索输入、收藏状态）都重新生成会白白多花一截构建时间。
-  ({ColorScheme scheme, TextTheme textTheme, ThemeData theme})? _artworkTheme;
-
-  ThemeData _themeFor(ColorScheme scheme, TextTheme textTheme) {
-    final cached = _artworkTheme;
-    if (cached != null &&
-        identical(cached.scheme, scheme) &&
-        identical(cached.textTheme, textTheme)) {
-      return cached.theme;
-    }
-    final theme = ThemeData.localize(AppTheme.fromScheme(scheme), textTheme);
-    _artworkTheme = (scheme: scheme, textTheme: textTheme, theme: theme);
-    return theme;
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _resolveScheme();
-  }
-
-  @override
-  void didUpdateWidget(covariant PlaylistArtworkTheme oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.cacheKey != widget.cacheKey ||
-        oldWidget.artworkProvider != widget.artworkProvider) {
-      _activeRequestKey = null;
-      _resolveScheme();
-    }
-  }
-
-  void _resolveScheme() {
-    if (!ref.read(settingsProvider).playlistArtworkColorsEnabled) {
-      _activeRequestKey = null;
-      _scheme = null;
-      return;
-    }
-    final base = Theme.of(context).colorScheme;
-    final provider = widget.artworkProvider;
-    if (provider == null) {
-      _activeRequestKey = null;
-      _scheme = null;
-      return;
-    }
-    final requestKey = (
-      cacheKey: widget.cacheKey,
-      provider: provider,
-      brightness: base.brightness,
-    );
-    if (_activeRequestKey == requestKey) return;
-    _activeRequestKey = requestKey;
-
-    final resolved = _resolvedSchemes[requestKey];
-    if (resolved != null) {
-      _scheme = resolved;
-      return;
-    }
-    if (_scheme?.brightness != base.brightness) {
-      _scheme = null;
-    }
-
-    _makeSchemeCacheRoom(requestKey);
-    final future = _pendingSchemes.putIfAbsent(
-      requestKey,
-      () => _loadScheme(provider, base.brightness),
-    );
-    future.then(
-      (scheme) {
-        if (identical(_pendingSchemes[requestKey], future)) {
-          _pendingSchemes.remove(requestKey);
-          if (scheme != null) _resolvedSchemes[requestKey] = scheme;
-        }
-        void apply() {
-          if (!mounted || _activeRequestKey != requestKey) return;
-          setState(() => _scheme = scheme);
-        }
-
-        if (!mounted || _activeRequestKey != requestKey) return;
-        // 主题插值会逐帧重建整页，不与进入动画叠在一起。
-        if (!deferUntilRouteSettled(context, apply)) apply();
-      },
-      onError: (_) {
-        if (identical(_pendingSchemes[requestKey], future)) {
-          _pendingSchemes.remove(requestKey);
-        }
-        if (!mounted || _activeRequestKey != requestKey) return;
-        setState(() => _scheme = null);
-      },
-    );
-  }
-
-  static Future<ColorScheme?> _loadScheme(
-    ImageProvider<Object> provider,
-    Brightness brightness,
-  ) async {
-    final colors = await loadArtworkColors(provider);
-    if (colors == null) return null;
-    var seed = colors.accent ?? colors.baseColor;
-    // Keep monochrome covers neutral, as the player controls do. The flow
-    // palette gives them a small artificial saturation for its animation.
-    if (HSLColor.fromColor(seed).saturation <= 0.22) seed = colors.baseColor;
-    return ColorScheme.fromSeed(
-      seedColor: seed,
-      brightness: brightness,
-      dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
-      contrastLevel: 0.1,
-    );
-  }
-
-  static void _makeSchemeCacheRoom(_ArtworkSchemeCacheKey requestKey) {
-    if (_resolvedSchemes.containsKey(requestKey) ||
-        _pendingSchemes.containsKey(requestKey)) {
-      return;
-    }
-    while (_resolvedSchemes.length + _pendingSchemes.length >=
-        _schemeCacheLimit) {
-      if (_resolvedSchemes.isNotEmpty) {
-        _resolvedSchemes.remove(_resolvedSchemes.keys.first);
-      } else {
-        _pendingSchemes.remove(_pendingSchemes.keys.first);
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final enabled = ref.watch(
-      settingsProvider.select((s) => s.playlistArtworkColorsEnabled),
-    );
-    ref.listen<bool>(
-      settingsProvider.select((s) => s.playlistArtworkColorsEnabled),
-      (_, next) {
-        _activeRequestKey = null;
-        _scheme = null;
-        if (next) _resolveScheme();
-      },
-    );
-    final baseTheme = Theme.of(context);
-    final theme = enabled && _scheme != null
-        ? _themeFor(_scheme!, baseTheme.textTheme)
-        : baseTheme;
-    final scheme = theme.colorScheme;
-    final onDarkSurface =
-        widget.immersiveStatusBar ||
-        ThemeData.estimateBrightnessForColor(scheme.surface) == Brightness.dark;
-    return AnimatedTheme(
-      data: theme,
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : AppMotion.long,
-      curve: AppMotion.emphasized,
-      child: AnnotatedRegion<SystemUiOverlayStyle>(
-        value: SystemUiOverlayStyle(
-          statusBarColor: Colors.transparent,
-          statusBarIconBrightness: onDarkSurface
-              ? Brightness.light
-              : Brightness.dark,
-          statusBarBrightness: onDarkSurface
-              ? Brightness.dark
-              : Brightness.light,
-          systemNavigationBarColor: Colors.transparent,
-          systemNavigationBarDividerColor: Colors.transparent,
-          systemNavigationBarIconBrightness:
-              ThemeData.estimateBrightnessForColor(scheme.surface) ==
-                  Brightness.dark
-              ? Brightness.light
-              : Brightness.dark,
-        ),
-        child: widget.child,
-      ),
-    );
-  }
+/// 歌单详情页的状态栏样式：true = 状态栏图标恒用浅色（压在头图暗色 scrim
+/// 上）；false = 跟随主题亮度（宽屏分栏没有头图垫底）。
+Widget playlistStatusBarRegion(
+  BuildContext context, {
+  required Widget child,
+  bool immersiveStatusBar = true,
+}) {
+  final scheme = Theme.of(context).colorScheme;
+  final onDarkSurface =
+      immersiveStatusBar ||
+      ThemeData.estimateBrightnessForColor(scheme.surface) == Brightness.dark;
+  return AnnotatedRegion<SystemUiOverlayStyle>(
+    value: SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: onDarkSurface
+          ? Brightness.light
+          : Brightness.dark,
+      statusBarBrightness: onDarkSurface ? Brightness.dark : Brightness.light,
+      systemNavigationBarColor: Colors.transparent,
+      systemNavigationBarDividerColor: Colors.transparent,
+      systemNavigationBarIconBrightness:
+          ThemeData.estimateBrightnessForColor(scheme.surface) ==
+              Brightness.dark
+          ? Brightness.light
+          : Brightness.dark,
+    ),
+    child: child,
+  );
 }
 
 class ImmersivePlaylistHeader extends StatelessWidget {
@@ -344,14 +161,20 @@ class ImmersivePlaylistHeader extends StatelessWidget {
   }
 }
 
-double _immersivePlaylistHeaderHeight(BuildContext context) =>
-    (MediaQuery.sizeOf(context).height * 0.4).clamp(320.0, 460.0);
+/// 头图高度：竖屏占屏高 24%，横屏占 20%，让标题紧跟返回/搜索按钮下方。
+double _immersivePlaylistHeaderHeight(BuildContext context) {
+  final size = MediaQuery.sizeOf(context);
+  final landscape = size.width > size.height;
+  return landscape
+      ? (size.height * 0.20).clamp(120.0, 240.0)
+      : (size.height * 0.21).clamp(160.0, 250.0);
+}
 
 TextStyle _playlistDetailTitleStyle(BuildContext context) =>
     DefaultTextStyle.of(context).style.copyWith(
       color: Theme.of(context).colorScheme.onSurface,
-      fontSize: 27,
-      height: 1.12,
+      fontSize: 24,
+      height: 1.10,
       fontWeight: FontWeight.w700,
       letterSpacing: 0,
     );
@@ -427,7 +250,6 @@ class ScrollingImmersivePlaylistBody extends StatelessWidget {
               titleOpacity: title.trim().isEmpty ? 0 : revealProgress,
               showGradient: revealProgress > 0,
               backdropOpacity: revealProgress,
-              blurSigma: 24 * revealProgress,
               onImage: scrollOffset < imageEnd,
               statusBarOnImage: scrollOffset < headerHeight,
               onBack: onBack,
@@ -454,27 +276,34 @@ class PlaylistDetailInfo extends StatelessWidget {
     required this.metadata,
     this.description,
     this.descriptionLoading = false,
-    this.padding = const EdgeInsets.fromLTRB(20, 20, 20, 8),
+    this.padding,
   });
 
   final String title;
   final String metadata;
   final String? description;
   final bool descriptionLoading;
-  final EdgeInsetsGeometry padding;
+
+  /// 不传时按屏幕方向取边距：横屏 40，竖屏 20（与列表左右边距对齐）。
+  final EdgeInsetsGeometry? padding;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final descriptionText = description?.trim() ?? '';
+    final side = contentSidePadding(context, portrait: 20);
+    final resolvedPadding = padding ?? EdgeInsets.fromLTRB(side, 12, side, 6);
     return ColoredBox(
       key: const ValueKey('playlist-detail-info'),
       color: scheme.surface,
       child: Padding(
-        padding: padding,
+        padding: resolvedPadding,
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 900),
+            constraints: CarDisplayLayout.contentConstraints(
+              context,
+              maxWidth: 900,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -485,7 +314,7 @@ class PlaylistDetailInfo extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: _playlistDetailTitleStyle(context),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
                 Text(
                   metadata,
                   key: const ValueKey('playlist-detail-metadata'),
@@ -498,10 +327,10 @@ class PlaylistDetailInfo extends StatelessWidget {
                     fontWeight: FontWeight.w500,
                   ),
                 ),
-                const SizedBox(height: 10),
-                SizedBox(
+                const SizedBox(height: 8),
+                ConstrainedBox(
                   key: const ValueKey('playlist-description-slot'),
-                  height: 40,
+                  constraints: const BoxConstraints(minHeight: 34),
                   child: descriptionLoading && descriptionText.isEmpty
                       ? const _DescriptionSkeleton()
                       : descriptionText.isEmpty
@@ -578,7 +407,7 @@ class _DescriptionSkeleton extends StatelessWidget {
           height: 32,
           decoration: BoxDecoration(
             color: color.withValues(alpha: 0.72),
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(kPillCornerRadius),
           ),
         ),
       ),
@@ -597,10 +426,10 @@ class ImmersivePlaylistTopBar extends StatelessWidget {
     this.showGradient = true,
     this.onBack,
     this.titleOpacity = 1,
-    this.blurSigma = 0,
     this.backdropOpacity = 1,
     this.statusBarOnImage,
     this.titleContent,
+    this.backRelayKey,
   });
 
   final String title;
@@ -610,12 +439,14 @@ class ImmersivePlaylistTopBar extends StatelessWidget {
   final bool showGradient;
   final VoidCallback? onBack;
   final double titleOpacity;
-  final double blurSigma;
   final double backdropOpacity;
   final bool? statusBarOnImage;
   final Widget? titleContent;
 
-  /// true = 压在头图上（白字 + 阴影）；false = 直接放在 surface 上，
+  /// 电视遥控：返回键注册到焦点中转站的名称（跨控件按名称寻焦用）。
+  final String? backRelayKey;
+
+  /// true = 压在头图上（白字）；false = 直接放在 surface 上，
   /// 前景跟随主题（宽屏分栏没有头图，白字在浅色主题下不可见）。
   final bool onImage;
 
@@ -626,30 +457,30 @@ class ImmersivePlaylistTopBar extends StatelessWidget {
     final foreground = onImage ? Colors.white : scheme.onSurface;
     final lightStatusBar =
         (statusBarOnImage ?? onImage) || scheme.brightness == Brightness.dark;
+    final VoidCallback? backTap = showBack
+        ? (onBack ??
+              () {
+                if (context.canPop()) {
+                  context.pop();
+                  return;
+                }
+                final uri = GoRouterState.of(context).uri;
+                context.go(uri.path.startsWith('/discover/') ? '/' : '/songs');
+              })
+        : null;
+    // 遥控器：返回键可被方向键选中，确认键触发；触摸仍走内层按钮。
     final back =
         leading ??
-        (showBack
-            ? AppNavigationButton.back(
-                // The button owns a themed surface, even over artwork.
-                // Its arrow must follow that surface rather than the title.
-                onPressed:
-                    onBack ??
-                    () {
-                      if (context.canPop()) {
-                        context.pop();
-                        return;
-                      }
-                      final uri = GoRouterState.of(context).uri;
-                      context.go(
-                        uri.path.startsWith('/discover/')
-                            ? '/'
-                            : uri.queryParameters['from'] == 'manage'
-                            ? '/playlists'
-                            : '/songs',
-                      );
-                    },
-              )
-            : null);
+        (backTap == null
+            ? null
+            : FocusableTap(
+                borderRadius: BorderRadius.circular(appRectRadius),
+                relayKey: backRelayKey,
+                onTap: backTap,
+                child: ExcludeFocus(
+                  child: AppNavigationButton.back(onPressed: backTap),
+                ),
+              ));
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
@@ -667,9 +498,7 @@ class ImmersivePlaylistTopBar extends StatelessWidget {
             color: foreground,
             fontSize: 17,
             fontWeight: FontWeight.w600,
-            shadows: onImage
-                ? const [Shadow(color: Color(0x85000000), blurRadius: 8)]
-                : null,
+            shadows: null,
           ),
           child: Stack(
             children: [
@@ -679,13 +508,21 @@ class ImmersivePlaylistTopBar extends StatelessWidget {
                   child: IgnorePointer(
                     child: _PlaylistTopBarBackdrop(
                       onImage: onImage,
-                      blurSigma: blurSigma,
                       opacity: backdropOpacity,
                     ),
                   ),
                 ),
               Padding(
-                padding: EdgeInsets.fromLTRB(16, top + 8, 16, 20),
+                padding: EdgeInsets.fromLTRB(
+                  MediaQuery.orientationOf(context) == Orientation.landscape
+                      ? 40
+                      : 16,
+                  top + 8,
+                  MediaQuery.orientationOf(context) == Orientation.landscape
+                      ? 40
+                      : 16,
+                  20,
+                ),
                 child: SizedBox(
                   height: 44,
                   child: Row(
@@ -739,14 +576,9 @@ class ImmersivePlaylistTopBar extends StatelessWidget {
 }
 
 class _PlaylistTopBarBackdrop extends StatelessWidget {
-  const _PlaylistTopBarBackdrop({
-    required this.onImage,
-    required this.blurSigma,
-    required this.opacity,
-  });
+  const _PlaylistTopBarBackdrop({required this.onImage, required this.opacity});
 
   final bool onImage;
-  final double blurSigma;
   final double opacity;
 
   @override
@@ -772,13 +604,7 @@ class _PlaylistTopBarBackdrop extends StatelessWidget {
         ),
       ),
     );
-    if (blurSigma <= 0) return background;
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
-        child: background,
-      ),
-    );
+    return background;
   }
 }
 
@@ -801,19 +627,25 @@ class ImmersiveTopIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return SizedBox.square(
-      dimension: 44,
-      child: IconButton(
-        tooltip: tooltip,
-        onPressed: onPressed,
-        style: IconButton.styleFrom(
-          foregroundColor: onImage ? Colors.white : scheme.onSurfaceVariant,
-          disabledForegroundColor: onImage
-              ? Colors.white.withValues(alpha: 0.38)
-              : scheme.onSurface.withValues(alpha: 0.34),
-          backgroundColor: Colors.transparent,
+    return FocusableTap(
+      borderRadius: BorderRadius.circular(appRectRadius),
+      onTap: onPressed,
+      child: ExcludeFocus(
+        child: SizedBox.square(
+          dimension: 44,
+          child: IconButton(
+            tooltip: tooltip,
+            onPressed: onPressed,
+            style: IconButton.styleFrom(
+              foregroundColor: onImage ? Colors.white : scheme.onSurfaceVariant,
+              disabledForegroundColor: onImage
+                  ? Colors.white.withValues(alpha: 0.38)
+                  : scheme.onSurface.withValues(alpha: 0.34),
+              backgroundColor: Colors.transparent,
+            ),
+            icon: Icon(icon, size: 20),
+          ),
         ),
-        icon: Icon(icon, size: 20),
       ),
     );
   }

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+/// 滚动容器包装位。应用整体不显示滚动条（见 [PrismNoScrollbarBehavior]），
+/// 这里保留同名包装便于调用处无需改动，但不再绘制滑块。
 class AppScrollbar extends StatelessWidget {
   const AppScrollbar({
     super.key,
@@ -11,29 +13,17 @@ class AppScrollbar extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return ScrollbarTheme(
-      data: ScrollbarTheme.of(context).copyWith(
-        thumbColor: WidgetStateProperty.resolveWith((states) {
-          final opacity = states.contains(WidgetState.dragged) ? 0.96 : 0.72;
-          return scheme.primary.withValues(alpha: opacity);
-        }),
-        trackColor: const WidgetStatePropertyAll(Colors.transparent),
-        trackBorderColor: const WidgetStatePropertyAll(Colors.transparent),
-        crossAxisMargin: 8,
-      ),
-      child: Scrollbar(
-        controller: controller,
-        thumbVisibility: false,
-        trackVisibility: false,
-        interactive: true,
-        // Flutter keeps a 48dp touch target even though the painted thumb is
-        // intentionally slimmer.
-        thickness: 8,
-        radius: const Radius.circular(99),
-        child: child,
-      ),
-    );
-  }
+  Widget build(BuildContext context) => child;
+}
+
+/// 全局滚动行为：所有页面都不绘制滚动条，也不做 `Scrollbar` 的默认装饰。
+class PrismNoScrollbarBehavior extends MaterialScrollBehavior {
+  const PrismNoScrollbarBehavior();
+
+  @override
+  Widget buildScrollbar(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) => child;
 }

@@ -1,21 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
-import '../../../core/ui/app_sheet.dart';
-
+import '../../../core/ui/app_floating_dialog.dart';
+import '../../../core/ui/app_corner.dart';
+import '../../../core/ui/focusable_tap.dart';
+import '../../../core/ui/widgets/app_navigation_button.dart';
 import '../songs_toolbar_state.dart';
 
+/// 歌曲排序：与「选择下载音质」一致的居中悬浮窗口（不再从底部半屏弹出）。
 Future<void> showSongsSortSheet({
   required BuildContext context,
   required SongSortMode initialMode,
   required bool initialAscending,
   required void Function(SongSortMode mode, bool ascending) onChanged,
 }) {
-  return showAppSheet<void>(
+  return showAppFloatingDialog<void>(
     context: context,
-    heightFraction: 0.70,
-    maxHeight: 600,
-    fitsContent: true,
+    maxHeightFactor: 0.72,
     builder: (_) => _SongsSortSheet(
       initialMode: initialMode,
       initialAscending: initialAscending,
@@ -66,43 +67,118 @@ class _SongsSortSheetState extends State<_SongsSortSheet> {
   }
 
   @override
-  Widget build(BuildContext context) => AppSheetLayout(
-    title: '歌曲排序',
-    subtitle: '选择后立即应用',
-    body: ListView(
-      shrinkWrap: true,
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final mode in SongSortMode.values)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: prism.Card(
-              radius: 18,
-              isSelected: mode == _mode,
-              onPressed: () => _selectMode(mode),
-              child: prism.ListRow(
-                leading: Icon(mode.icon, size: 22),
-                title: Text(mode.label),
-                trailing: mode == _mode
-                    ? const prism.SelectionBadge(tonal: true)
-                    : const SizedBox.square(dimension: 22),
-              ),
-            ),
-          ),
-        const SizedBox(height: 16),
         Padding(
-          padding: const EdgeInsets.only(left: 4, bottom: 10),
-          child: Text(
-            '排列顺序',
-            style: prism.AppTextStyle.subheadline.of(context),
+          padding: const EdgeInsets.fromLTRB(20, 18, 10, 8),
+          child: Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: scheme.secondaryContainer,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.sort_rounded,
+                  color: scheme.onSecondaryContainer,
+                  size: 24,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '歌曲排序',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: scheme.onSurface,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
+                        height: 1.1,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '选择后立即应用',
+                      style: TextStyle(
+                        color: scheme.onSurfaceVariant,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              TvButtonFocus(
+                borderRadius: pillBorderRadius,
+                onPressed: () => Navigator.of(context).pop(),
+                child: AppNavigationButton.close(
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+              ),
+            ],
           ),
         ),
-        prism.SegmentedControl<bool>(
-          segments: const [(true, '升序'), (false, '降序')],
-          value: _ascending,
-          onChanged: _selectDirection,
+        Flexible(
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 16),
+            children: [
+              for (final mode in SongSortMode.values)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: TvButtonFocus(
+                    onPressed: () => _selectMode(mode),
+                    autofocus: mode == _mode,
+                    borderRadius: BorderRadius.circular(appRectRadius),
+                    child: prism.Card(
+                      radius: appRectRadius,
+                      isSelected: mode == _mode,
+                      onPressed: () => _selectMode(mode),
+                      child: prism.ListRow(
+                        leading: Icon(mode.icon, size: 22),
+                        title: Text(mode.label),
+                        trailing: mode == _mode
+                            ? const prism.SelectionBadge(tonal: true)
+                            : const SizedBox.square(dimension: 22),
+                      ),
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 10),
+              Padding(
+                padding: const EdgeInsets.only(left: 4, bottom: 10),
+                child: Text(
+                  '排列顺序',
+                  style: prism.AppTextStyle.subheadline.of(context),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: TvButtonFocus(
+                  onPressed: () => _selectDirection(!_ascending),
+                  borderRadius: BorderRadius.circular(appRectRadius),
+                  child: prism.SegmentedControl<bool>(
+                    segments: const [(true, '升序'), (false, '降序')],
+                    value: _ascending,
+                    onChanged: _selectDirection,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+            ],
+          ),
         ),
       ],
-    ),
-  );
+    );
+  }
 }

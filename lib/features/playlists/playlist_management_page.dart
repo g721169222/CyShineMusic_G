@@ -7,8 +7,12 @@ import 'package:prism_ui/icons/prism_glyphs.dart' as prism_glyphs;
 import 'package:prism_ui/icons/icons.dart' as glyph;
 
 import '../../core/models/enums.dart';
+import '../../core/ui/app_floating_dialog.dart';
 import '../../core/ui/app_scrollbar.dart';
 import '../../core/ui/app_toast.dart';
+import '../../core/ui/focusable_tap.dart';
+import '../../core/ui/widgets/app_navigation_button.dart';
+import '../../core/ui/content_padding.dart';
 import '../../core/ui/car_display_layout.dart';
 import '../../core/ui/music_action_glyphs.dart';
 import '../shell/shell_bottom_area.dart';
@@ -21,9 +25,25 @@ import 'playlist_models.dart';
 import 'playlist_store.dart';
 import 'widgets/playlist_artwork.dart';
 import 'widgets/playlist_management_menu.dart';
+import '../../core/ui/app_corner.dart';
+
+/// 歌单管理统一使用悬浮窗口控制：从列表页「歌单管理」按钮或空歌单入口打开，
+/// 新建、导入、重命名、更新、删除都在窗口内完成；点开某个歌单后再关闭窗口
+/// 进入详情。窗口返回值是离开窗口后要跳转的地址（歌单详情或在线导入页）。
+Future<String?> showPlaylistManagementWindow(BuildContext context) {
+  return showAppFloatingDialog<String>(
+    context: context,
+    maxWidth: 460,
+    maxHeightFactor: 0.78,
+    builder: (_) => const PlaylistManagementPage(asWindow: true),
+  );
+}
 
 class PlaylistManagementPage extends ConsumerStatefulWidget {
-  const PlaylistManagementPage({super.key});
+  const PlaylistManagementPage({super.key, this.asWindow = false});
+
+  /// true：作为悬浮窗口内容渲染（无 Scaffold，自带标题栏和操作栏）。
+  final bool asWindow;
 
   @override
   ConsumerState<PlaylistManagementPage> createState() =>
@@ -54,19 +74,191 @@ class _PlaylistManagementPageState
 
   @override
   void dispose() {
-    final menuState = _menuState;
-    scheduleMicrotask(() {
-      if (menuState.mounted && identical(menuState.state.owner, _menuOwner)) {
-        menuState.state = const PlaylistManagementMenuState();
-      }
-    });
+    if (!widget.asWindow) {
+      final menuState = _menuState;
+      scheduleMicrotask(() {
+        if (menuState.mounted &&
+            identical(menuState.state.owner, _menuOwner)) {
+          menuState.state = const PlaylistManagementMenuState();
+        }
+      });
+    }
     _scrollController.dispose();
     super.dispose();
+  }
+
+  /// 窗口模式下关闭窗口并携带目标地址；页面模式仍直接替换路由。
+  void _leaveTo(BuildContext context, String destination) {
+    if (widget.asWindow) {
+      Navigator.of(context, rootNavigator: true).pop(destination);
+    } else {
+      context.go(destination);
+    }
+  }
+
+  ButtonStyle _windowActionStyle(BuildContext context) {
+    return FilledButton.styleFrom(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      minimumSize: const Size(0, 40),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+    );
+  }
+
+  Widget _buildWindow(BuildContext context, List<LocalPlaylist> playlists) {
+    final scheme = Theme.of(context).colorScheme;
+    final imported = playlists.where((playlist) => playlist.isOnlineImport).length;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 18, 10, 8),
+          child: Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: scheme.secondaryContainer,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.queue_music_rounded,
+                  color: scheme.onSecondaryContainer,
+                  size: 24,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '歌单管理',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: scheme.onSurface,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
+                        height: 1.1,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      imported == 0
+                          ? '${playlists.length} 个歌单'
+                          : '${playlists.length} 个歌单 · $imported 个收藏',
+                      style: TextStyle(
+                        color: scheme.onSurfaceVariant,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              TvButtonFocus(
+                borderRadius: pillBorderRadius,
+                onPressed: () =>
+                    Navigator.of(context, rootNavigator: true).pop(),
+                child: AppNavigationButton.close(
+                  onPressed: () =>
+                      Navigator.of(context, rootNavigator: true).pop(),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: TvButtonFocus(
+                  autofocus: true,
+                  debugLabel: 'playlist-management-create',
+                  borderRadius: BorderRadius.circular(appRectRadius),
+                  onPressed: () => unawaited(_createPlaylist(context, ref)),
+                  child: FilledButton.tonalIcon(
+                    onPressed: () => unawaited(_createPlaylist(context, ref)),
+                    style: _windowActionStyle(context),
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: const Text('新建歌单'),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: TvButtonFocus(
+                  debugLabel: 'playlist-management-online-import',
+                  borderRadius: BorderRadius.circular(appRectRadius),
+                  onPressed: () => _leaveTo(context, '/playlists/import'),
+                  child: FilledButton.tonalIcon(
+                    onPressed: () => _leaveTo(context, '/playlists/import'),
+                    style: _windowActionStyle(context),
+                    icon: const Icon(Icons.cloud_download_outlined, size: 18),
+                    label: const Text('在线导入'),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: TvButtonFocus(
+                  debugLabel: 'playlist-management-lx-import',
+                  borderRadius: BorderRadius.circular(appRectRadius),
+                  onPressed: _importingLx
+                      ? null
+                      : () => unawaited(_importLxPlaylist()),
+                  focusable: _importingLx,
+                  child: FilledButton.tonalIcon(
+                    onPressed: _importingLx
+                        ? null
+                        : () => unawaited(_importLxPlaylist()),
+                    style: _windowActionStyle(context),
+                    icon: const Icon(Icons.upload_file_rounded, size: 18),
+                    label: Text(_importingLx ? _lxImportProgress ?? '导入中' : '洛雪导入'),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Flexible(
+          child: playlists.isEmpty
+              ? const SingleChildScrollView(child: _EmptyManagement(compact: true))
+              : ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(12, 2, 12, 16),
+                  itemCount: playlists.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 6),
+                  itemBuilder: (context, index) {
+                    final playlist = playlists[index];
+                    return _PlaylistManagementTile(
+                      playlist: playlist,
+                      onOpen: () => _leaveTo(
+                        context,
+                        _managementDetailLocation(playlist.id),
+                      ),
+                      onRename: () =>
+                          _renamePlaylist(context, ref, playlist),
+                      onUpdate: playlist.isOnlineImport
+                          ? () => _updatePlaylist(playlist)
+                          : null,
+                      updating: _updatingPlaylistIds.contains(playlist.id),
+                      onDelete: () => _deletePlaylist(context, ref, playlist),
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final playlists = ref.watch(localPlaylistsProvider);
+    if (widget.asWindow) return _buildWindow(context, playlists);
     _syncMenu();
     return Scaffold(
       body: AppScrollbar(
@@ -87,9 +279,9 @@ class _PlaylistManagementPageState
             else
               SliverPadding(
                 padding: EdgeInsets.fromLTRB(
-                  16,
+                  contentSidePadding(context, portrait: 16),
                   12,
-                  16,
+                  contentSidePadding(context, portrait: 16),
                   ShellBottomArea.contentPadding(context, 116),
                 ),
                 sliver: SliverList.separated(
@@ -105,7 +297,8 @@ class _PlaylistManagementPageState
                         ),
                         child: _PlaylistManagementTile(
                           playlist: playlist,
-                          onOpen: () => context.go(
+                          onOpen: () => _leaveTo(
+                            context,
                             _managementDetailLocation(playlist.id),
                           ),
                           onRename: () =>
@@ -145,7 +338,7 @@ class _PlaylistManagementPageState
         '歌单“${playlist.name}”已创建',
         type: AppToastType.success,
       );
-      context.go(_managementDetailLocation(playlist.id));
+      _leaveTo(context, _managementDetailLocation(playlist.id));
     } on PlaylistStoreException catch (error) {
       if (context.mounted) {
         showAppToast(context, error.message, type: AppToastType.warning);
@@ -421,14 +614,16 @@ class _PlaylistCover extends StatelessWidget {
     return PlaylistCover(
       playlist: playlist,
       size: 58,
-      radius: 16,
+      radius: appRectRadius,
       placeholder: placeholder,
     );
   }
 }
 
 class _EmptyManagement extends StatelessWidget {
-  const _EmptyManagement();
+  const _EmptyManagement({this.compact = false});
+
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -436,9 +631,9 @@ class _EmptyManagement extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.fromLTRB(
         28,
-        26,
+        compact ? 18 : 26,
         28,
-        ShellBottomArea.contentPadding(context, 108),
+        compact ? 28 : ShellBottomArea.contentPadding(context, 108),
       ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -448,7 +643,7 @@ class _EmptyManagement extends StatelessWidget {
             height: 84,
             decoration: BoxDecoration(
               color: scheme.secondaryContainer,
-              borderRadius: BorderRadius.circular(28),
+              borderRadius: BorderRadius.circular(appRectRadius),
             ),
             alignment: Alignment.center,
             child: Icon(

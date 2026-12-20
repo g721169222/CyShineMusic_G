@@ -6,6 +6,7 @@ import '../../../core/services/batch_download_controller.dart';
 import '../../../core/ui/configurable_m3e_progress.dart';
 import '../../../core/ui/app_sheet.dart';
 import '../download_progress.dart';
+import '../../../core/ui/app_corner.dart';
 
 Future<void> showBatchDownloadTasksSheet(BuildContext context) {
   return showAppSheet<void>(
@@ -17,7 +18,14 @@ Future<void> showBatchDownloadTasksSheet(BuildContext context) {
 }
 
 class BatchDownloadTasksButton extends ConsumerWidget {
-  const BatchDownloadTasksButton({super.key});
+  const BatchDownloadTasksButton({
+    super.key,
+    this.focusNode,
+    this.autofocus = false,
+  });
+
+  final FocusNode? focusNode;
+  final bool autofocus;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -25,6 +33,8 @@ class BatchDownloadTasksButton extends ConsumerWidget {
       batchDownloadProvider.select((tasks) => tasks.length),
     );
     return FilledButton.tonalIcon(
+      focusNode: focusNode,
+      autofocus: autofocus,
       onPressed: () => showBatchDownloadTasksSheet(context),
       icon: const Icon(Icons.playlist_add_check_rounded, size: 20),
       label: Text(count == 0 ? '全部任务' : '全部任务 · $count'),
@@ -96,7 +106,7 @@ class _BatchTaskCard extends ConsumerWidget {
 
     return prism.Card(
       inert: true,
-      radius: 18,
+      radius: appRectRadius,
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -7,6 +7,7 @@ import '../../core/ui/configurable_m3e_progress.dart';
 import '../../core/ui/app_sheet.dart';
 import '../../theme/app_motion.dart';
 import 'download_progress.dart';
+import '../../core/ui/app_corner.dart';
 
 Future<void> showDownloadQueueSheet(BuildContext context) {
   return showAppSheet<void>(
@@ -65,7 +66,7 @@ class _DownloadQueueSheet extends ConsumerWidget {
                   final child = task.isBusy
                       ? tile
                       : ClipRRect(
-                          borderRadius: BorderRadius.circular(18),
+                          borderRadius: BorderRadius.circular(appRectRadius),
                           child: Slidable(
                             key: ValueKey(task.id),
                             groupTag: 'download-queue',
@@ -110,7 +111,7 @@ class _DownloadTaskTile extends StatelessWidget {
         : scheme.tertiary;
     return prism.Card(
       inert: true,
-      radius: 18,
+      radius: appRectRadius,
       padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

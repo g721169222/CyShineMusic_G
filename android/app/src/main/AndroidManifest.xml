@@ -62,7 +62,8 @@
                 <data android:mimeType="application/x-ape" />
             </intent-filter>
         </activity>
-        <!-- Keep MainActivity enabled for external audio and notification intents. -->
+        <!-- Desktop launcher entry (经典白 icon). MainActivity keeps the private
+             scheme filter so Flutter can start it by explicit component. -->
         <activity-alias
             android:name=".ClassicIconAlias"
             android:targetActivity=".MainActivity"
@@ -70,66 +71,6 @@
             android:exported="true"
             android:label="${appLabel}"
             android:icon="@mipmap/ic_launcher">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-        <activity-alias
-            android:name=".MidnightIconAlias"
-            android:targetActivity=".MainActivity"
-            android:enabled="false"
-            android:exported="true"
-            android:label="${appLabel}"
-            android:icon="@mipmap/ic_launcher_midnight">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-        <activity-alias
-            android:name=".SkyIconAlias"
-            android:targetActivity=".MainActivity"
-            android:enabled="false"
-            android:exported="true"
-            android:label="${appLabel}"
-            android:icon="@mipmap/ic_launcher_sky">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-        <activity-alias
-            android:name=".LavenderIconAlias"
-            android:targetActivity=".MainActivity"
-            android:enabled="false"
-            android:exported="true"
-            android:label="${appLabel}"
-            android:icon="@mipmap/ic_launcher_lavender">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-        <activity-alias
-            android:name=".MintIconAlias"
-            android:targetActivity=".MainActivity"
-            android:enabled="false"
-            android:exported="true"
-            android:label="${appLabel}"
-            android:icon="@mipmap/ic_launcher_mint">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-        <activity-alias
-            android:name=".PeachIconAlias"
-            android:targetActivity=".MainActivity"
-            android:enabled="false"
-            android:exported="true"
-            android:label="${appLabel}"
-            android:icon="@mipmap/ic_launcher_peach">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

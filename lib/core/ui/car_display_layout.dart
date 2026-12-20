@@ -1,114 +1,45 @@
-import 'dart:math' as math;
-import 'dart:ui' as ui;
-
 import 'package:flutter/material.dart';
 
-/// An opt-in viewport for low-density car screens. All routes and overlays
-/// share the same layout, paint and hit-test transform.
-class CarDisplayViewport extends StatelessWidget {
-  const CarDisplayViewport({
-    super.key,
-    required this.enabled,
-    required this.sizeFactor,
-    required this.child,
-  });
+import 'content_padding.dart';
 
-  final bool enabled;
-  final double sizeFactor;
+/// 横屏（宽屏）布局作用域。
+///
+/// 旧版本的车机/Pad 模式开关与「车机显示适配」缩放已移除：现在只要设备
+/// 处于横屏（手机、平板、车机、电视横屏一律相同），播放页与详情页就统一
+/// 使用宽屏（原车机/Pad）样式；竖屏仍走紧凑布局。
+class WideLayoutScope extends StatelessWidget {
+  const WideLayoutScope({super.key, required this.child});
+
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final media = MediaQuery.of(context);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final size = constraints.biggest;
-        // Use the full window, not the keyboard-reduced content height, so
-        // opening the keyboard never changes the interface scale.
-        final available = Size(
-          size.width - media.viewPadding.horizontal,
-          size.height - media.viewPadding.vertical,
-        );
-        final baseline = math
-            .min(available.width / 1280, available.height / 720)
-            .clamp(1.0, 3.0);
-        final limit = math
-            .min(available.width / 800, available.height / 480)
-            .clamp(1.0, 3.0);
-        final scale = enabled ? (baseline * sizeFactor).clamp(1.0, limit) : 1.0;
-        final viewport = size / scale;
-        final adjustedMedia = scale == 1
-            ? media
-            : media.copyWith(
-                size: viewport,
-                devicePixelRatio: media.devicePixelRatio * scale,
-                padding: media.padding / scale,
-                viewPadding: media.viewPadding / scale,
-                viewInsets: media.viewInsets / scale,
-                systemGestureInsets: media.systemGestureInsets / scale,
-                displayFeatures: [
-                  for (final feature in media.displayFeatures)
-                    ui.DisplayFeature(
-                      bounds: Rect.fromLTRB(
-                        feature.bounds.left / scale,
-                        feature.bounds.top / scale,
-                        feature.bounds.right / scale,
-                        feature.bounds.bottom / scale,
-                      ),
-                      type: feature.type,
-                      state: feature.state,
-                    ),
-                ],
-              );
-        return FittedBox(
-          fit: BoxFit.fill,
-          child: SizedBox(
-            width: viewport.width,
-            height: viewport.height,
-            child: MediaQuery(
-              data: adjustedMedia,
-              child: CarDisplayLayout(
-                enabled: enabled,
-                wide:
-                    enabled &&
-                    viewport.width >= 840 &&
-                    viewport.width > viewport.height,
-                child: child,
-              ),
-            ),
-          ),
-        );
-      },
-    );
+    final wide = MediaQuery.orientationOf(context) == Orientation.landscape;
+    return CarDisplayLayout(wide: wide, child: child);
   }
 }
 
 class CarDisplayLayout extends InheritedWidget {
-  const CarDisplayLayout({
-    super.key,
-    required this.enabled,
-    required this.wide,
-    required super.child,
-  });
+  const CarDisplayLayout({super.key, required this.wide, required super.child});
 
-  final bool enabled;
   final bool wide;
 
-  static bool enabledOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<CarDisplayLayout>()?.enabled ??
-      false;
+  /// 车机显示适配已下线，永远不是「车机缩放视口」。
+  static bool enabledOf(BuildContext context) => false;
 
   static bool wideOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<CarDisplayLayout>()?.wide ??
-      false;
+      MediaQuery.orientationOf(context) == Orientation.landscape;
 
   static BoxConstraints contentConstraints(
     BuildContext context, {
     required double maxWidth,
-  }) =>
-      BoxConstraints(maxWidth: enabledOf(context) ? double.infinity : maxWidth);
+  }) {
+    // 平板横屏：左右边距统一 40dp，内容铺满整行，不再居中限宽成窄栏。
+    if (isTabletLandscape(context)) return const BoxConstraints();
+    return BoxConstraints(maxWidth: maxWidth);
+  }
 
   @override
-  bool updateShouldNotify(CarDisplayLayout oldWidget) =>
-      enabled != oldWidget.enabled || wide != oldWidget.wide;
+  bool updateShouldNotify(CarDisplayLayout oldWidget) => wide != oldWidget.wide;
 }

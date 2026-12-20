@@ -1,17 +1,21 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/device/device_profile.dart';
 import '../../core/ui/car_display_layout.dart';
-import '../../core/storage/settings_store.dart';
+import '../../core/ui/discovery_focus.dart';
 import '../../theme/app_motion.dart';
+import '../shell/player_pull_scope.dart';
 import '../shell/player_transition.dart';
 import 'player_controller.dart';
 import 'widgets/album_cluster.dart';
 import 'widgets/immersive_background.dart';
-import 'widgets/immersive_album_art.dart';
 import 'widgets/lyrics_panel.dart';
 import 'widgets/player_layout.dart';
+import 'widgets/player_track_heading.dart';
 import 'widgets/top_chrome_row.dart';
 import 'widgets/transport_bar.dart';
 
@@ -53,15 +57,6 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     final showEmpty = ref.watch(
       playerControllerProvider.select((s) => s.track == null && !s.loading),
     );
-    final immersive =
-        !showEmpty &&
-        MediaQuery.orientationOf(context) == Orientation.portrait &&
-        !CarDisplayLayout.wideOf(context) &&
-        ref.watch(
-          settingsProvider.select(
-            (s) => s.immersivePlayerEnabled && !s.carPadModeEnabled,
-          ),
-        );
 
     ref.listen<PlayerState>(playerControllerProvider, (prev, next) {
       // The page outlives the route, so without this guard a playback error
@@ -78,17 +73,38 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     // Back handling and pop scoping live in AppShell: this subtree is a
     // sibling of the route content rather than the route itself, so a
     // PopScope here would register against the shell's own ModalRoute.
-    final chrome = SafeArea(
-      key: const ValueKey('player-chrome'),
-      child: Column(
-        children: [
-          TopChromeRow(onOpenSongs: () => widget.onDismissRequested('/songs')),
-          Expanded(
-            child: showEmpty
-                ? const _EmptyPlayer()
-                : _NowPlayingBody(immersive: immersive),
-          ),
-        ],
+    // 横屏宽屏布局已在内容上左右各留 40（与发现页一致）；
+    // 不再叠加横屏刘海/挖孔的安全区横向内边距，避免左边距变成「安全区 + 40」。
+    final wideLayout = CarDisplayLayout.wideOf(context);
+    final chrome = _PlayerFocusAutoHide(
+      active: widget.active,
+      child: SafeArea(
+        key: const ValueKey('player-chrome'),
+        left: !wideLayout,
+        right: !wideLayout,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Column(
+              children: [
+                if (!wideLayout) const TopChromeRow(),
+                Expanded(
+                  child: showEmpty
+                      ? const _EmptyPlayer()
+                      : const _NowPlayingBody(),
+                ),
+              ],
+            ),
+            // 横屏：设置按钮回到屏幕右上角（旧版位置与样式），不挤占正文高度。
+            if (wideLayout)
+              const Positioned(
+                left: 0,
+                right: 0,
+                top: 0,
+                child: TopChromeRow(wideOverlay: true),
+              ),
+          ],
+        ),
       ),
     );
     final page = IgnorePointer(
@@ -96,8 +112,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
       child: Scaffold(
         key: PlayerTransitionScope.maybeOf(context)?.pageKey,
         backgroundColor: Colors.transparent,
-        // The layer is pinned to the full screen height; letting the
-        // keyboard resize it would re-run the backdrop's blur pipeline.
+        // The layer is pinned to the full screen height; the keyboard must
+        // never resize the player surface.
         resizeToAvoidBottomInset: false,
         body: Stack(
           fit: StackFit.expand,
@@ -107,44 +123,24 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
               child: FadeTransition(
                 opacity: widget.progress.drive(const PlayerPhase(0, 0.12)),
                 child: RepaintBoundary(
-                  child: immersive
-                      ? const ImmersiveAlbumBackdrop()
-                      : ImmersiveBackground(revealProgress: widget.progress),
+                  child: ImmersiveBackground(revealProgress: widget.progress),
                 ),
               ),
             ),
             FadeTransition(
               opacity: widget.progress.drive(const PlayerPhase(0.33, 0.86)),
-              child: immersive
-                  ? Theme(
-                      data: Theme.of(
-                        context,
-                      ).copyWith(colorScheme: const ColorScheme.dark()),
-                      child: chrome,
-                    )
-                  : chrome,
+              child: chrome,
             ),
           ],
         ),
       ),
     );
-    if (!immersive || !widget.active) return page;
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light.copyWith(
-        statusBarColor: Colors.transparent,
-        systemNavigationBarColor: Colors.transparent,
-        systemStatusBarContrastEnforced: false,
-        systemNavigationBarContrastEnforced: false,
-      ),
-      child: page,
-    );
+    return page;
   }
 }
 
 class _NowPlayingBody extends ConsumerStatefulWidget {
-  const _NowPlayingBody({required this.immersive});
-
-  final bool immersive;
+  const _NowPlayingBody();
 
   @override
   ConsumerState<_NowPlayingBody> createState() => _NowPlayingBodyState();
@@ -247,61 +243,78 @@ class _NowPlayingBodyState extends ConsumerState<_NowPlayingBody> {
 
   @override
   Widget build(BuildContext context) {
-    final carPadModeEnabled =
-        ref.watch(
-          settingsProvider.select((settings) => settings.carPadModeEnabled),
-        ) ||
-        CarDisplayLayout.wideOf(context);
+    // 横屏（手机/平板/车机/电视一律）使用宽屏（原车机/Pad）播放样式。
+    final carPadModeEnabled = CarDisplayLayout.wideOf(context);
     if (carPadModeEnabled) {
+      // 所有设备横屏统一沿用手机横屏方案：歌名/歌手与专辑图在
+      // 「页面顶部 → 进度条上方」的可用高度里自适应分配：
+      // 标题块下方不再贴死顶部（按屏高留出安全呼吸区），专辑图在标题与
+      // 控制栏之间的剩余空间垂直居中，电视大屏上不会出现歌名顶到屏幕
+      // 上沿、专辑图却沉在底部的失衡布局。
       return Padding(
         key: const ValueKey('player-wide-layout'),
         padding: const EdgeInsets.fromLTRB(
           playerWideOuterInset,
           8,
           playerWideOuterInset,
-          18,
+          6,
         ),
-        child: Row(
-          children: [
-            Expanded(
-              flex: 10,
-              child: Column(
-                children: [
-                  const Expanded(
-                    child: KeyedSubtree(
-                      key: ValueKey('player-wide-album'),
-                      child: AlbumPage(wide: true),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final headingTopGap = (constraints.maxHeight * 0.08)
+                .clamp(24.0, 96.0)
+                .toDouble();
+            return Stack(
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      flex: 10,
+                      child: Column(
+                        children: [
+                          SizedBox(height: headingTopGap),
+                          // 横屏：歌名/歌手与专辑图中心点居中对齐放在专辑图正上方。
+                          const PlayerPullHandle(
+                            child: PlayerTrackHeading(wide: true),
+                          ),
+                          const SizedBox(height: 8),
+                          Expanded(
+                            child: const KeyedSubtree(
+                              key: ValueKey('player-wide-album'),
+                              child: AlbumPage(wide: true),
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(
+                              maxWidth: playerWideTransportMaxWidth,
+                            ),
+                            child: const TransportBar(),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 4),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      maxWidth: playerWideTransportMaxWidth,
+                    const SizedBox(width: playerWideColumnGap),
+                    const Expanded(
+                      flex: 11,
+                      child: KeyedSubtree(
+                        key: ValueKey('player-wide-lyrics'),
+                        child: LyricsPanel(),
+                      ),
                     ),
-                    child: const TransportBar(),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: playerWideColumnGap),
-            const Expanded(
-              flex: 11,
-              child: KeyedSubtree(
-                key: ValueKey('player-wide-lyrics'),
-                child: LyricsPanel(),
-              ),
-            ),
-          ],
+                  ],
+                ),
+              ],
+            );
+          },
         ),
       );
     }
 
-    // Keep the lyrics' horizontal inset inside each row so their blur halos
-    // have room before reaching the pager clips. Text starts at the same
-    // position as the progress track, including the slider's own inset.
-    // The immersive artwork reaches both edges. Keep all text and controls
-    // aligned to the same insets in either mode.
-    final outerInset = widget.immersive ? 0.0 : playerCompactOuterInset;
+    // Keep the lyrics' horizontal inset inside each row so text starts at the
+    // same position as the progress track, including the slider's own inset.
+    // Keep all text and controls aligned to the same insets.
+    const outerInset = playerCompactOuterInset;
     final contentInset =
         playerCompactOuterInset + playerContentInset - outerInset;
     return Padding(
@@ -335,15 +348,10 @@ class _NowPlayingBodyState extends ConsumerState<_NowPlayingBody> {
                         key: const ValueKey('player-compact-album-clip'),
                         clipBehavior: Clip.hardEdge,
                         child: Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: widget.immersive
-                                ? 0
-                                : playerContentInset,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: playerContentInset,
                           ),
-                          child: AlbumPage(
-                            onOpenLyrics: _openLyricsPage,
-                            immersive: widget.immersive,
-                          ),
+                          child: AlbumPage(onOpenLyrics: _openLyricsPage),
                         ),
                       ),
                       ClipRect(
@@ -403,4 +411,152 @@ class _EmptyPlayer extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 电视播放页：焦点在播放器控件上 5 秒没有变化就自动失焦（焦点框消失）；
+/// 隐藏后按方向键或确认键，焦点重新落到「下一曲」按钮上。
+class _PlayerFocusAutoHide extends StatefulWidget {
+  const _PlayerFocusAutoHide({required this.active, required this.child});
+
+  final bool active;
+  final Widget child;
+
+  @override
+  State<_PlayerFocusAutoHide> createState() => _PlayerFocusAutoHideState();
+}
+
+class _PlayerFocusAutoHideState extends State<_PlayerFocusAutoHide> {
+  static const Duration _hideDelay = Duration(seconds: 5);
+
+  /// 播放器页面内所有可聚焦控件的焦点位名称（进度条 / 底部一行按钮 /
+  /// 竖屏顶栏按钮与专辑图）。焦点不在这些节点上时不启动自动隐藏。
+  static const List<String> _playerControlKeys = [
+    playerProgressFocusKey,
+    playerAlbumCoverFocusKey,
+    playerCoverActionsFocusKey,
+    playerPlaybackModeFocusKey,
+    playerPreviousFocusKey,
+    playerPlayFocusKey,
+    playerNextFocusKey,
+    playerQueueFocusKey,
+  ];
+
+  Timer? _hideTimer;
+  bool _hidden = false;
+  bool _isTv = false;
+
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addListener(_handleFocusChanged);
+    FocusManager.instance.addEarlyKeyEventHandler(_handleEarlyKey);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _isTv = DeviceKindScope.maybeOf(context) == DeviceKind.tv;
+  }
+
+  @override
+  void didUpdateWidget(_PlayerFocusAutoHide oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active == oldWidget.active) return;
+    _hidden = false;
+    if (widget.active) {
+      _restartForCurrentFocus();
+    } else {
+      _cancelTimer();
+    }
+  }
+
+  @override
+  void dispose() {
+    _cancelTimer();
+    FocusManager.instance.removeListener(_handleFocusChanged);
+    FocusManager.instance.removeEarlyKeyEventHandler(_handleEarlyKey);
+    super.dispose();
+  }
+
+  void _cancelTimer() {
+    _hideTimer?.cancel();
+    _hideTimer = null;
+  }
+
+  bool _isPlayerControl(FocusNode? node) {
+    if (node == null) return false;
+    for (final key in _playerControlKeys) {
+      final bound = PlayerFocusRelay.node(key);
+      if (bound != null && identical(bound, node)) return true;
+    }
+    return false;
+  }
+
+  void _restartForCurrentFocus() {
+    _cancelTimer();
+    if (!_isTv || !widget.active) return;
+    if (!_isPlayerControl(FocusManager.instance.primaryFocus)) return;
+    _hidden = false;
+    _hideTimer = Timer(_hideDelay, _hideFocus);
+  }
+
+  void _handleFocusChanged() {
+    if (!mounted) return;
+    if (!_isTv || !widget.active) {
+      _cancelTimer();
+      return;
+    }
+    final focus = FocusManager.instance.primaryFocus;
+    if (focus == null || focus is FocusScopeNode) {
+      // 焦点已从控件上消失（自动隐藏、转场清理、页面重建等）：
+      // 停下隐藏计时并进入待恢复状态，下一次方向键固定回到播放/暂停键。
+      _cancelTimer();
+      _hidden = true;
+      return;
+    }
+    if (!_isPlayerControl(focus)) {
+      // 焦点进到弹层/其它页面（如歌曲选项、播放列表弹层）：不自动隐藏。
+      _cancelTimer();
+      _hidden = false;
+      return;
+    }
+    _restartForCurrentFocus();
+  }
+
+  void _hideFocus() {
+    _hideTimer = null;
+    if (!mounted || !_isTv || !widget.active) return;
+    final focus = FocusManager.instance.primaryFocus;
+    if (!_isPlayerControl(focus)) return;
+    focus!.unfocus();
+    // unfocus 会同步触发焦点变化回调，因此在之后才标记「已隐藏」。
+    _hidden = true;
+  }
+
+  KeyEventResult _handleEarlyKey(KeyEvent event) {
+    if (!_isTv || !widget.active) return KeyEventResult.ignored;
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    final isNavKey =
+        key == LogicalKeyboardKey.arrowUp ||
+        key == LogicalKeyboardKey.arrowDown ||
+        key == LogicalKeyboardKey.arrowLeft ||
+        key == LogicalKeyboardKey.arrowRight ||
+        key == LogicalKeyboardKey.select ||
+        key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.numpadEnter;
+    if (!isNavKey) return KeyEventResult.ignored;
+    // 除了自动隐藏计时触发的失焦，还要兜住任何原因导致的「当前没有任何
+    // 真实控件持有焦点」（primaryFocus 为空或只剩 FocusScopeNode）。
+    // 此时点击/长按遥控方向键不交给默认寻焦，固定把焦点送回播放/暂停键。
+    final focus = FocusManager.instance.primaryFocus;
+    final focusLost = _hidden || focus == null || focus is FocusScopeNode;
+    if (!focusLost) return KeyEventResult.ignored;
+    _hidden = false;
+    PlayerFocusRelay.focusWhenReady(playerPlayFocusKey, maxTries: 30);
+    return KeyEventResult.handled;
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

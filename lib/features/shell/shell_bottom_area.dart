@@ -1,52 +1,21 @@
 import 'package:flutter/widgets.dart';
 
-import '../../core/storage/settings_store.dart';
-
-/// Navigation controls reserve space or hover over content depending on [navigationMode].
-/// Pages pad their scrollables so the last item can still scroll clear of the controls.
+/// 单胶囊底栏悬浮在内容之上、不占滚动空间；这里只作为页面底部留白的
+/// 统一入口保留（所有旧导航模式已移除）。
 class ShellBottomArea extends InheritedWidget {
-  const ShellBottomArea({
-    super.key,
-    required this.navigationMode,
-    required this.extent,
-    required this.floatingExtent,
-    required super.child,
-  });
-
-  final AppNavigationMode navigationMode;
-  bool get nativeNavigation => navigationMode == AppNavigationMode.native;
-
-  /// Full height of the bottom controls (navigation bar plus player strip).
-  /// Overlays such as FABs stack above this.
-  final double extent;
-
-  /// The part of [extent] that overlaps content instead of pushing it up.
-  final double floatingExtent;
+  const ShellBottomArea({super.key, required super.child});
 
   static ShellBottomArea? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<ShellBottomArea>();
 
-  static double contentPadding(BuildContext context, double legacyPadding) {
-    final area = maybeOf(context);
-    if (area == null) return legacyPadding;
-    return switch (area.navigationMode) {
-      AppNavigationMode.native => 16 + area.floatingExtent,
-      AppNavigationMode.floatingCapsule =>
-        area.extent > 0 ? area.extent + 16 : legacyPadding,
-    };
-  }
+  static double contentPadding(BuildContext context, double legacyPadding) =>
+      legacyPadding;
 
   /// Margins a scrollable keeps clear when it brings an item fully into view
-  /// (e.g. the card a detail page collapses back into). Reads without
-  /// subscribing, so it is safe in tap handlers.
-  static EdgeInsets revealPaddingOf(BuildContext context) {
-    final area = context.getInheritedWidgetOfExactType<ShellBottomArea>();
-    return EdgeInsets.only(top: 8, bottom: (area?.floatingExtent ?? 0) + 8);
-  }
+  /// (e.g. the card a detail page collapses back into).
+  static EdgeInsets revealPaddingOf(BuildContext context) =>
+      const EdgeInsets.only(top: 8, bottom: 8);
 
   @override
-  bool updateShouldNotify(ShellBottomArea oldWidget) =>
-      navigationMode != oldWidget.navigationMode ||
-      extent != oldWidget.extent ||
-      floatingExtent != oldWidget.floatingExtent;
+  bool updateShouldNotify(ShellBottomArea oldWidget) => false;
 }

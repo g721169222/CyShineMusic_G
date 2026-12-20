@@ -20,14 +20,14 @@ class PlayerAppearanceSettings extends ConsumerWidget {
     final options = ref.watch(
       settingsProvider.select(
         (settings) => (
-          blurDisabled: settings.lyricViewBlurDisabled,
           squareCover: settings.squareAlbumCoverEnabled,
-          immersive: settings.immersivePlayerEnabled,
+          lyricTranslation: settings.lyricTranslationEnabled,
           flowingLight: settings.flowingLightEnabled,
         ),
       ),
     );
     final notifier = ref.read(settingsProvider.notifier);
+    final lyricRows = LyricsAppearanceSettings.buildRows(context, ref);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -39,24 +39,11 @@ class PlayerAppearanceSettings extends ConsumerWidget {
         SettingsGroup(
           children: [
             SettingsSwitchAction(
-              icon: Icons.panorama_rounded,
-              title: '沉浸式播放效果',
-              value: options.immersive,
-              onChanged: notifier.setImmersivePlayerEnabled,
-            ),
-            SettingsSwitchAction(
               key: const ValueKey('flowing-light-setting'),
               icon: Icons.blur_on_rounded,
               title: '动态流光',
               value: options.flowingLight,
               onChanged: notifier.setFlowingLightEnabled,
-            ),
-            SettingsSwitchAction(
-              key: const ValueKey('lyric-view-blur-disabled-setting'),
-              icon: Icons.blur_off_rounded,
-              title: '关闭歌词视图模糊',
-              value: options.blurDisabled,
-              onChanged: notifier.setLyricViewBlurDisabled,
             ),
             SettingsSwitchAction(
               key: const ValueKey('square-album-cover-setting'),
@@ -65,9 +52,16 @@ class PlayerAppearanceSettings extends ConsumerWidget {
               value: options.squareCover,
               onChanged: notifier.setSquareAlbumCoverEnabled,
             ),
+            SettingsSwitchAction(
+              key: const ValueKey('lyric-translation-setting'),
+              icon: Icons.translate_rounded,
+              title: '歌词翻译',
+              value: options.lyricTranslation,
+              onChanged: notifier.setLyricTranslationEnabled,
+            ),
+            ...lyricRows,
           ],
         ),
-        const LyricsAppearanceSettings(),
       ],
     );
   }

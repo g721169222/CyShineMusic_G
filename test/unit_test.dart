@@ -26,7 +26,6 @@ import 'package:cy_shine_music/core/services/flac_metadata_writer.dart';
 import 'package:cy_shine_music/core/services/lyric_builder.dart';
 import 'package:cy_shine_music/core/services/tagger.dart';
 import 'package:cy_shine_music/core/storage/base_url.dart';
-import 'package:cy_shine_music/core/sync/sync_models.dart';
 import 'package:cy_shine_music/features/downloads/download_history_entry.dart';
 import 'package:cy_shine_music/core/ui/flow_palette.dart';
 import 'package:cy_shine_music/features/player/flowing_light_spec.dart';
@@ -36,78 +35,6 @@ import 'package:cy_shine_music/features/player/lyric_parser.dart';
 import 'package:cy_shine_music/features/player/player_models.dart';
 
 void main() {
-  group('WebDAV sync snapshot', () {
-    final older = DateTime.utc(2026, 8, 17, 8);
-    final newer = DateTime.utc(2026, 8, 17, 9);
-
-    test('round-trips the versioned sections', () {
-      final snapshot = WebDavSyncSnapshot(
-        generatedAt: newer,
-        playlists: WebDavSyncSection(
-          modifiedAt: older,
-          data: const [
-            {'id': 'playlist-1', 'name': '通勤'},
-          ],
-        ),
-        appearance: WebDavSyncSection(
-          modifiedAt: newer,
-          data: const {'themeMode': 'dark'},
-        ),
-        musicSources: WebDavSyncSection(
-          modifiedAt: older,
-          data: const {'records': <Object>[]},
-        ),
-      );
-
-      final restored = WebDavSyncSnapshot.decode(snapshot.encode());
-
-      expect(restored.generatedAt, newer);
-      expect(restored.playlists.modifiedAt, older);
-      expect(restored.playlists.data, isA<List>());
-      expect(restored.appearance.data, containsPair('themeMode', 'dark'));
-    });
-
-    test('hashes maps independently of key insertion order', () {
-      expect(
-        syncDataHash(const {
-          'b': 2,
-          'a': {'y': 2, 'x': 1},
-        }),
-        syncDataHash(const {
-          'a': {'x': 1, 'y': 2},
-          'b': 2,
-        }),
-      );
-    });
-
-    test('chooses the newer section and resolves changed ties to remote', () {
-      final local = WebDavSyncSection(
-        modifiedAt: older,
-        data: const {'value': 'local'},
-      );
-      final remote = WebDavSyncSection(
-        modifiedAt: newer,
-        data: const {'value': 'remote'},
-      );
-      expect(newerSyncSection(local, remote), same(remote));
-
-      final tiedRemote = WebDavSyncSection(
-        modifiedAt: older,
-        data: const {'value': 'remote'},
-      );
-      expect(newerSyncSection(local, tiedRemote), same(tiedRemote));
-    });
-
-    test('rejects unsupported snapshot versions', () {
-      expect(
-        () => WebDavSyncSnapshot.decode(
-          '{"schemaVersion":2,"generatedAt":"2026-08-17T00:00:00Z","sections":{}}',
-        ),
-        throwsA(isA<SyncFormatException>()),
-      );
-    });
-  });
-
   group('PlayerTrack queue entries', () {
     final Map<String, dynamic> music = {
       'id': 'queue-song',
@@ -1418,9 +1345,18 @@ void main() {
       expect(flowingLightLayer3Angle(const Duration(seconds: 40)), 0);
 
       // Halfway through: first clockwise, the other two against it.
-      expect(flowingLightLayer1Angle(const Duration(seconds: 50)), closeTo(180, 1e-9));
-      expect(flowingLightLayer2Angle(const Duration(seconds: 35)), closeTo(-180, 1e-9));
-      expect(flowingLightLayer3Angle(const Duration(seconds: 20)), closeTo(-180, 1e-9));
+      expect(
+        flowingLightLayer1Angle(const Duration(seconds: 50)),
+        closeTo(180, 1e-9),
+      );
+      expect(
+        flowingLightLayer2Angle(const Duration(seconds: 35)),
+        closeTo(-180, 1e-9),
+      );
+      expect(
+        flowingLightLayer3Angle(const Duration(seconds: 20)),
+        closeTo(-180, 1e-9),
+      );
     });
 
     test('the three phases only realign every 1400 seconds', () {
@@ -1443,32 +1379,38 @@ void main() {
       );
     });
 
-    test('blur radius converts to the RenderScript sigma, not straight through', () {
-      // AOSP's rsCpuIntrinsicBlur: sigma = 0.4 * radius + 0.6. Passing radius
-      // 25 to ImageFilter.blur as a sigma over-blurs by about 2.4x.
-      expect(kFlowingLightBlurRadius, 25);
-      expect(kFlowingLightBlurSigma, closeTo(10.6, 1e-9));
-    });
+    test(
+      'blur radius converts to the RenderScript sigma, not straight through',
+      () {
+        // AOSP's rsCpuIntrinsicBlur: sigma = 0.4 * radius + 0.6. Passing radius
+        // 25 to ImageFilter.blur as a sigma over-blurs by about 2.4x.
+        expect(kFlowingLightBlurRadius, 25);
+        expect(kFlowingLightBlurSigma, closeTo(10.6, 1e-9));
+      },
+    );
 
-    test('saturation matrix matches Android ColorMatrix.setSaturation(2.5)', () {
-      expect(kFlowingLightSaturation, 2.5);
-      final matrix = flowingLightSaturationMatrix(kFlowingLightSaturation);
+    test(
+      'saturation matrix matches Android ColorMatrix.setSaturation(2.5)',
+      () {
+        expect(kFlowingLightSaturation, 2.5);
+        final matrix = flowingLightSaturationMatrix(kFlowingLightSaturation);
 
-      expect(matrix, hasLength(20));
-      expect(matrix[0], closeTo(2.1805, 1e-9));
-      expect(matrix[1], closeTo(-1.0725, 1e-9));
-      expect(matrix[2], closeTo(-0.108, 1e-9));
-      expect(matrix[6], closeTo(1.4275, 1e-9));
-      expect(matrix[12], closeTo(2.392, 1e-9));
-      // Alpha is passed through untouched.
-      expect(matrix.sublist(15), [0, 0, 0, 1, 0]);
+        expect(matrix, hasLength(20));
+        expect(matrix[0], closeTo(2.1805, 1e-9));
+        expect(matrix[1], closeTo(-1.0725, 1e-9));
+        expect(matrix[2], closeTo(-0.108, 1e-9));
+        expect(matrix[6], closeTo(1.4275, 1e-9));
+        expect(matrix[12], closeTo(2.392, 1e-9));
+        // Alpha is passed through untouched.
+        expect(matrix.sublist(15), [0, 0, 0, 1, 0]);
 
-      // Saturation 1 has to be the identity, or the derivation is wrong.
-      final identity = flowingLightSaturationMatrix(1);
-      expect(identity[0], closeTo(1, 1e-9));
-      expect(identity[1], closeTo(0, 1e-9));
-      expect(identity[6], closeTo(1, 1e-9));
-    });
+        // Saturation 1 has to be the identity, or the derivation is wrong.
+        final identity = flowingLightSaturationMatrix(1);
+        expect(identity[0], closeTo(1, 1e-9));
+        expect(identity[1], closeTo(0, 1e-9));
+        expect(identity[6], closeTo(1, 1e-9));
+      },
+    );
 
     test('holds the remaining flowing-light constants', () {
       expect(kFlowingLightFrameInterval, const Duration(milliseconds: 42));

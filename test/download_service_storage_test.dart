@@ -251,6 +251,12 @@ class _StorageResolver implements MusicUrlResolver {
   );
 
   @override
+  Future<void> warm({
+    required MusicInfo music,
+    required Quality quality,
+  }) async {}
+
+  @override
   Future<Quality> highestQualityFor(MusicInfo music) async => Quality.k128;
 
   @override

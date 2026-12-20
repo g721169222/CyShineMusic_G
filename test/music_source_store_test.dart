@@ -36,14 +36,14 @@ void main() {
       final record = _record(
         'source-a',
         capabilities: {
-          MusicSource.qs: [Quality.flac],
+          MusicSource.mg: [Quality.flac],
         },
       );
       final legacy = record.toJson()..remove('capabilitiesVersion');
       expect(MusicSourceRecord.fromJson(legacy).capabilitiesVersion, 0);
       final restored = MusicSourceRecord.fromJson(record.toJson());
       expect(restored.capabilitiesVersion, kMusicSourceCapabilitiesVersion);
-      expect(restored.supports(MusicSource.qs), isTrue);
+      expect(restored.supports(MusicSource.mg), isTrue);
     },
   );
 

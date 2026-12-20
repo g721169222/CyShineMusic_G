@@ -31,7 +31,9 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      'navigation_mode': 'floating_capsule',
+    });
   });
 
   testWidgets(
@@ -175,8 +177,13 @@ void main() {
       );
       await _pumpUi(tester);
 
-      // 首页标题下拉：列出本地歌曲与歌单。
+      // 首页标题下拉：当前歌单 / 本地歌单 / 收藏歌单三类。
       await tester.tap(find.byKey(const ValueKey('library-view-menu-anchor')));
+      await _pumpUi(tester);
+      expect(find.text('当前歌单'), findsOneWidget);
+      expect(find.text('本地歌单'), findsOneWidget);
+      expect(find.text('收藏歌单'), findsNothing);
+      await tester.tap(find.text('本地歌单'));
       await _pumpUi(tester);
       expect(find.text('本地歌曲'), findsOneWidget);
       expect(find.text('Night playlist'), findsOneWidget);
@@ -278,6 +285,8 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('library-view-menu-anchor')));
     await _pumpUi(tester);
+    await tester.tap(find.text('收藏歌单'));
+    await _pumpUi(tester);
     await tester.tap(find.text('在线收藏'));
     await _pumpUi(tester);
     await tester.tap(find.byTooltip('更多歌曲操作'));
@@ -289,6 +298,8 @@ void main() {
     expect(find.text('新歌曲'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('library-view-menu-anchor')));
+    await _pumpUi(tester);
+    await tester.tap(find.text('本地歌单'));
     await _pumpUi(tester);
     await tester.tap(find.text('本地新建'));
     await _pumpUi(tester);
@@ -346,9 +357,14 @@ void main() {
       expect(panel, findsOneWidget);
       expect(tester.getSize(panel).width, lessThanOrEqualTo(280));
       final menu = tester.widget<prism.PopupMenu>(panel);
-      expect(menu.items, hasLength(13));
-      expect(menu.items.first.label, '本地歌曲');
-      expect(menu.items.first.checked, isTrue);
+      expect(menu.items, hasLength(2));
+      expect(menu.items.first.label, '当前歌单');
+      expect(menu.items[1].label, '本地歌单');
+      expect(menu.items[1].subItems, hasLength(13));
+      expect(menu.items[1].subItems.first.label, '本地歌曲');
+      expect(menu.items[1].subItems.first.checked, isTrue);
+      await tester.tap(find.text('本地歌单'));
+      await _pumpUi(tester);
       final longLabel = tester.widget<Text>(find.text(longName));
       expect(longLabel.maxLines, 1);
       expect(longLabel.overflow, TextOverflow.ellipsis);
@@ -363,6 +379,8 @@ void main() {
       await _pumpUi(tester);
       expect(find.text('歌单 11').hitTestable(), findsOneWidget);
 
+      expect(await tester.binding.handlePopRoute(), isTrue);
+      await _pumpUi(tester);
       expect(await tester.binding.handlePopRoute(), isTrue);
       await _pumpUi(tester);
       expect(panel, findsNothing);
@@ -556,7 +574,7 @@ void main() {
       findsNothing,
     );
     final musicLibraryIcon = find.descendant(
-      of: find.byTooltip('本地歌曲'),
+      of: find.byTooltip('歌曲'),
       matching: find.byType(GlyphIcon),
     );
     expect(
@@ -776,6 +794,7 @@ Future<void> _usePhoneViewport(
 
 Future<SharedPreferences> _prefsWith(List<LocalPlaylist> playlists) async {
   SharedPreferences.setMockInitialValues({
+    'navigation_mode': 'floating_capsule',
     localPlaylistsStorageKey: [
       for (final playlist in playlists) jsonEncode(playlist.toJson()),
     ],

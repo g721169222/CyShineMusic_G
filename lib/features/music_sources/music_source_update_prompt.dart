@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,136 +7,40 @@ import '../../core/music_sources/music_source_models.dart';
 import '../../core/music_sources/music_source_runtime.dart';
 import '../../core/music_sources/music_source_updates.dart';
 import '../../core/ui/app_toast.dart';
+import '../../core/ui/focusable_tap.dart';
 
-class MusicSourceUpdatePrompt extends ConsumerStatefulWidget {
-  const MusicSourceUpdatePrompt({
+/// 设置 → 音源管理里点「更新」时弹出的更新窗口。
+/// 不再做启动/后台主动检测：只有手动检查发现更新后才显示这个弹窗。
+Future<bool?> showMusicSourceUpdateDialog(
+  BuildContext context, {
+  required MusicSourceRecord record,
+  required MusicSourceUpdateNotice notice,
+}) {
+  return showDialog<bool>(
+    context: context,
+    // 电视遥控器点不到遮罩，允许点遮罩关闭，避免模态卡死全局。
+    barrierDismissible: true,
+    builder: (_) => MusicSourceUpdateDialog(record: record, notice: notice),
+  );
+}
+
+class MusicSourceUpdateDialog extends ConsumerStatefulWidget {
+  const MusicSourceUpdateDialog({
     super.key,
-    required this.navigatorKey,
-    required this.ready,
-    required this.child,
+    required this.record,
+    required this.notice,
   });
-
-  final GlobalKey<NavigatorState> navigatorKey;
-  final bool ready;
-  final Widget child;
-
-  @override
-  ConsumerState<MusicSourceUpdatePrompt> createState() =>
-      _MusicSourceUpdatePromptState();
-}
-
-class _MusicSourceUpdatePromptState
-    extends ConsumerState<MusicSourceUpdatePrompt>
-    with WidgetsBindingObserver {
-  bool _scheduled = false;
-  bool _showing = false;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _schedulePrompt();
-  }
-
-  bool get _canShow {
-    final lifecycle = WidgetsBinding.instance.lifecycleState;
-    return mounted &&
-        widget.ready &&
-        (lifecycle == null || lifecycle == AppLifecycleState.resumed);
-  }
-
-  void _schedulePrompt() {
-    if (!_canShow ||
-        _scheduled ||
-        _showing ||
-        ref.read(musicSourceUpdatesProvider).isEmpty) {
-      return;
-    }
-    _scheduled = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _scheduled = false;
-      if (mounted) unawaited(_showNext());
-    });
-    WidgetsBinding.instance.ensureVisualUpdate();
-  }
-
-  Future<void> _showNext() async {
-    if (!_canShow || _showing) return;
-    final sources = ref.read(musicSourceControllerProvider).valueOrNull;
-    if (sources == null || sources.activatingId != null) return;
-    final context = widget.navigatorKey.currentContext;
-    if (context == null || !context.mounted) return;
-
-    final updates = ref.read(musicSourceUpdatesProvider.notifier);
-    for (final notice in ref.read(musicSourceUpdatesProvider)) {
-      MusicSourceRecord? record;
-      for (final candidate in sources.records) {
-        if (notice.matches(candidate)) {
-          record = candidate;
-          break;
-        }
-      }
-      if (record == null) {
-        // Ignore events from a script that was removed or replaced meanwhile.
-        updates.dismiss(notice);
-        continue;
-      }
-      _showing = true;
-      try {
-        final updated = await showDialog<bool>(
-          context: context,
-          barrierDismissible: false,
-          builder: (_) =>
-              _MusicSourceUpdateDialog(record: record!, notice: notice),
-        );
-        if (mounted && context.mounted && updated != null) {
-          showAppToast(
-            context,
-            updated ? '已更新 ${record.name}' : '脚本内容无变化，已保留当前版本',
-            type: AppToastType.success,
-          );
-        }
-      } finally {
-        if (mounted) updates.dismiss(notice);
-        _showing = false;
-        if (mounted) _schedulePrompt();
-      }
-      return;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    ref.watch(musicSourceUpdatesProvider);
-    ref.watch(musicSourceControllerProvider);
-    _schedulePrompt();
-    return widget.child;
-  }
-}
-
-class _MusicSourceUpdateDialog extends ConsumerStatefulWidget {
-  const _MusicSourceUpdateDialog({required this.record, required this.notice});
 
   final MusicSourceRecord record;
   final MusicSourceUpdateNotice notice;
 
   @override
-  ConsumerState<_MusicSourceUpdateDialog> createState() =>
-      _MusicSourceUpdateDialogState();
+  ConsumerState<MusicSourceUpdateDialog> createState() =>
+      MusicSourceUpdateDialogState();
 }
 
-class _MusicSourceUpdateDialogState
-    extends ConsumerState<_MusicSourceUpdateDialog> {
+class MusicSourceUpdateDialogState
+    extends ConsumerState<MusicSourceUpdateDialog> {
   bool _updating = false;
   String? _error;
 
@@ -234,53 +136,74 @@ class _MusicSourceUpdateDialogState
               children: [
                 Align(
                   alignment: Alignment.centerRight,
-                  child: TextButton(
+                  // 电视：对话框出现即自动聚焦「稍后」，遥控器确认键
+                  // 立刻可用，防止模态遮罩把全局操作锁死。
+                  child: TvButtonFocus(
+                    autofocus: true,
+                    debugLabel: 'music-source-update-later',
                     onPressed: _updating
                         ? null
                         : () => Navigator.of(context).pop(),
-                    child: const Text('稍后'),
+                    child: TextButton(
+                      onPressed: _updating
+                          ? null
+                          : () => Navigator.of(context).pop(),
+                      child: const Text('稍后'),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 4),
                 Row(
                   children: [
                     Expanded(
-                      child: SizedBox(
-                        height: 48,
-                        child: OutlinedButton.icon(
-                          onPressed: _updating ? null : _copyUrl,
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: TvButtonFocus(
+                        debugLabel: 'music-source-update-copy-url',
+                        onPressed: _updating ? null : _copyUrl,
+                        child: SizedBox(
+                          height: 48,
+                          child: OutlinedButton.icon(
+                            onPressed: _updating ? null : _copyUrl,
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
+                            ),
+                            icon: const Icon(Icons.copy_rounded, size: 18),
+                            label: const Text('复制 URL', maxLines: 1),
                           ),
-                          icon: const Icon(Icons.copy_rounded, size: 18),
-                          label: const Text('复制 URL', maxLines: 1),
                         ),
                       ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: SizedBox(
-                        height: 48,
-                        child: FilledButton(
-                          onPressed: _updating ? null : _update,
-                          style: FilledButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                          ),
-                          child: _updating
-                              ? const Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    SizedBox.square(
-                                      dimension: 16,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
+                      child: TvButtonFocus(
+                        debugLabel: 'music-source-update-confirm',
+                        onPressed: _updating ? null : _update,
+                        child: SizedBox(
+                          height: 48,
+                          child: FilledButton(
+                            onPressed: _updating ? null : _update,
+                            style: FilledButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
+                            ),
+                            child: _updating
+                                ? const Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      SizedBox.square(
+                                        dimension: 16,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
                                       ),
-                                    ),
-                                    SizedBox(width: 8),
-                                    Text('更新中…'),
-                                  ],
-                                )
-                              : const Text('立即更新'),
+                                      SizedBox(width: 8),
+                                      Text('更新中…'),
+                                    ],
+                                  )
+                                : const Text('立即更新'),
+                          ),
                         ),
                       ),
                     ),

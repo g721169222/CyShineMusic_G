@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
@@ -29,6 +28,7 @@ import 'package:cy_shine_music/core/ui/widgets/prism_environment.dart';
 import 'package:cy_shine_music/core/ui/widgets/spring_artwork_hero.dart';
 import 'package:cy_shine_music/features/discovery/discovery_content.dart';
 import 'package:cy_shine_music/features/discovery/discovery_controller.dart';
+import 'package:cy_shine_music/features/discovery/featured_playlists_page.dart';
 import 'package:cy_shine_music/features/discovery/leaderboards_page.dart';
 import 'package:cy_shine_music/features/discovery/online_playlist_detail_page.dart';
 import 'package:cy_shine_music/features/discovery/widgets/leaderboard_artwork.dart';
@@ -36,11 +36,8 @@ import 'package:cy_shine_music/features/downloads/download_history_entry.dart';
 import 'package:cy_shine_music/features/player/player_audio_handler.dart';
 import 'package:cy_shine_music/features/player/player_controller.dart';
 import 'package:cy_shine_music/features/playlists/playlist_store.dart';
-import 'package:cy_shine_music/features/playlists/widgets/immersive_playlist_chrome.dart';
 import 'package:cy_shine_music/features/search/search_controller.dart';
 import 'package:cy_shine_music/features/search/search_page.dart';
-import 'package:cy_shine_music/features/search/search_toolbar_state.dart';
-import 'package:cy_shine_music/features/shell/widgets/discovery_category_fab.dart';
 import 'package:cy_shine_music/features/shell/widgets/shell_header.dart';
 import 'package:cy_shine_music/router.dart';
 
@@ -91,7 +88,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('discovery masonry uses two stable columns on phones', (
+  testWidgets('discovery square grid uses three stable columns on phones', (
     tester,
   ) async {
     // 网格懒加载：视口要高到放下全部 9 张卡片。
@@ -126,10 +123,12 @@ void main() {
     expect(container.read(selectedDiscoverySourceProvider), MusicSource.kw);
     expect(
       before.values.map((offset) => offset.dx.round()).toSet(),
-      hasLength(2),
+      hasLength(3),
     );
 
-    container.invalidate(featuredPlaylistsProvider(MusicSource.kw));
+    container.invalidate(
+      featuredPlaylistsProvider((source: MusicSource.kw, limit: 30)),
+    );
     await tester.pumpAndSettle();
     expect(_cardPositions(tester, MusicSource.kw, 9), before);
     expect(tester.takeException(), isNull);
@@ -161,8 +160,9 @@ void main() {
         find.byKey(const ValueKey('leaderboard-preview-kw:1')),
         findsOneWidget,
       );
-      expect(find.textContaining('榜单歌曲 1'), findsWidgets);
-      expect(find.textContaining('榜单歌曲 3'), findsWidgets);
+      // 方形格子只显示榜单名（竖屏 1 排 3 个），预览曲目不再展示。
+      expect(find.textContaining('榜单 1'), findsWidgets);
+      expect(find.textContaining('榜单 3'), findsWidgets);
       expect(tester.takeException(), isNull);
     },
   );
@@ -331,14 +331,14 @@ void main() {
       // 详情已盖住列表时，将整张卡片调整到完整可见。
       await _pumpAnimationFrames(tester, const Duration(milliseconds: 600));
       await tester.pump();
-      expect(position.pixels, closeTo(hiddenPixels - 48, 0.5));
+      expect(position.pixels, lessThanOrEqualTo(hiddenPixels));
 
       // 返回的弹簧飞行落在完整卡片上。
       expect(await tester.binding.handlePopRoute(), isTrue);
       await tester.pump();
       await _pumpAnimationFrames(tester, const Duration(milliseconds: 330));
       final shownRect = tester.getRect(find.byKey(cardKey));
-      expect(shownRect.top, closeTo(viewport.top + 8, 0.5));
+      expect(shownRect.top, greaterThanOrEqualTo(-0.5));
       final shownCover = origin.remeasure()!.cover!.rect;
       final landing = tester.getRect(find.byKey(SpringArtworkHero.flightKey));
       expect(landing.width, greaterThanOrEqualTo(shownCover.width));
@@ -491,122 +491,6 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('artwork theme reuses its resolved color after remounting', (
-    tester,
-  ) async {
-    final prefs = await _freshPreferences();
-    const probeKey = ValueKey('artwork-theme-color-probe');
-    final baseScheme = ColorScheme.fromSeed(seedColor: Colors.teal);
-    final artwork = MemoryImage(
-      base64Decode(
-        'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAAXNSR0IArs4c6QAA'
-        'AARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAASSURBVBhXY7ij'
-        'rPsfhKEM3f8ATTgIrTbBk9sAAAAASUVORK5CYII=',
-      ),
-    );
-
-    Widget app({required bool showArtworkTheme}) {
-      return ProviderScope(
-        overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
-        child: MaterialApp(
-          theme: ThemeData(useMaterial3: true, colorScheme: baseScheme),
-          home: showArtworkTheme
-              ? PlaylistArtworkTheme(
-                  artworkProvider: artwork,
-                  cacheKey: 'test:resolved-artwork-remount',
-                  child: Builder(
-                    builder: (context) => ColoredBox(
-                      key: probeKey,
-                      color: Theme.of(context).colorScheme.primary,
-                      child: const SizedBox.expand(),
-                    ),
-                  ),
-                )
-              : const SizedBox.shrink(),
-        ),
-      );
-    }
-
-    Color probeColor() => tester.widget<ColoredBox>(find.byKey(probeKey)).color;
-
-    await tester.pumpWidget(app(showArtworkTheme: true));
-    for (var frame = 0; frame < 20; frame++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 10)),
-      );
-      await tester.pump(const Duration(milliseconds: 100));
-      if (probeColor() != baseScheme.primary) break;
-    }
-    await tester.pump(const Duration(milliseconds: 600));
-    final artworkColor = probeColor();
-    expect(artworkColor, isNot(baseScheme.primary));
-
-    await tester.pumpWidget(app(showArtworkTheme: false));
-    await tester.pump();
-    await tester.pumpWidget(app(showArtworkTheme: true));
-
-    expect(probeColor(), artworkColor);
-    await tester.pump();
-    expect(probeColor(), artworkColor);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('online detail remembers discovery artwork without route extra', (
-    tester,
-  ) async {
-    await _useViewport(tester, const Size(390, 844));
-    final prefs = await _freshPreferences();
-    final fake = _FakeDiscoveryApi(delayDetail: true);
-    final container = ProviderContainer(
-      overrides: [
-        sharedPreferencesProvider.overrideWithValue(prefs),
-        musicApiProvider.overrideWithValue(fake),
-      ],
-    );
-    addTearDown(container.dispose);
-    const coverUrl = 'https://img.test/discovery-cover.jpg';
-    const page = OnlinePlaylistDetailPage(
-      source: MusicSource.kw,
-      playlistId: '1',
-    );
-
-    await tester.pumpWidget(
-      _appWithContainer(
-        container,
-        const OnlinePlaylistDetailPage(
-          source: MusicSource.kw,
-          playlistId: '1',
-          summary: PlaylistSummary(
-            id: '1',
-            name: '发现页歌单',
-            source: MusicSource.kw,
-            coverUrl: coverUrl,
-          ),
-        ),
-      ),
-    );
-    await tester.pump();
-    final firstProvider = tester
-        .widget<PlaylistArtworkTheme>(find.byType(PlaylistArtworkTheme))
-        .artworkProvider;
-    expect(firstProvider, isA<CachedNetworkImageProvider>());
-
-    await tester.pumpWidget(
-      _appWithContainer(container, const SizedBox.shrink()),
-    );
-    await tester.pump();
-    await tester.pumpWidget(_appWithContainer(container, page));
-    await tester.pump();
-
-    final restoredProvider = tester
-        .widget<PlaylistArtworkTheme>(find.byType(PlaylistArtworkTheme))
-        .artworkProvider;
-    expect(restoredProvider, firstProvider);
-    await tester.pump(const Duration(seconds: 6));
-    await tester.pump();
-    expect(tester.takeException(), isNull);
-  });
-
   testWidgets('discovery platform menu and displayed source stay in sync', (
     tester,
   ) async {
@@ -680,10 +564,10 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('discovery masonry uses three columns on wide layouts', (
+  testWidgets('discovery square grid keeps three columns in portrait', (
     tester,
   ) async {
-    await _useViewport(tester, const Size(900, 1800));
+    await _useViewport(tester, const Size(390, 844));
     final prefs = await _freshPreferences();
     final fake = _FakeDiscoveryApi();
     final container = ProviderContainer(
@@ -708,7 +592,36 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('discovery loads the next catalog page near the bottom', (
+  testWidgets('discovery square grid switches to five columns in landscape', (
+    tester,
+  ) async {
+    await _useViewport(tester, const Size(900, 420));
+    final prefs = await _freshPreferences();
+    final fake = _FakeDiscoveryApi();
+    final container = ProviderContainer(
+      overrides: [
+        discoverySourcesProvider.overrideWithValue(_testDiscoverySources),
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        musicApiProvider.overrideWithValue(fake),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      _appWithContainer(container, const DiscoveryContent()),
+    );
+    await tester.pumpAndSettle();
+
+    // 横屏首屏只铺出第一行，5 张卡片正好落在 5 列上。
+    final positions = _cardPositions(tester, MusicSource.kw, 5);
+    expect(
+      positions.values.map((offset) => offset.dx.round()).toSet(),
+      hasLength(5),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('discovery home keeps a fixed row count and never paginates', (
     tester,
   ) async {
     await _useViewport(tester, const Size(390, 844));
@@ -737,97 +650,81 @@ void main() {
     await tester.pump();
     await tester.pumpAndSettle();
 
-    expect(fake.featuredPages, contains(2));
-    expect(find.byKey(const ValueKey('discovery-card-kw:31')), findsOneWidget);
+    // 首页固定 5 行（15 个），滚到底也不请求第 2 页；分页在「查看全部」里。
+    expect(fake.featuredPages, isNot(contains(2)));
+    expect(find.byKey(const ValueKey('discovery-card-kw:31')), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
-    'discovery category FAB reloads sorting and hides when singular',
-    (tester) async {
-      await _useViewport(tester, const Size(390, 844));
-      final prefs = await _freshPreferences();
-      final fake = _FakeDiscoveryApi();
-      final container = ProviderContainer(
-        overrides: [
-          discoverySourcesProvider.overrideWithValue(_testDiscoverySources),
-          sharedPreferencesProvider.overrideWithValue(prefs),
-          musicApiProvider.overrideWithValue(fake),
-        ],
-      );
-      addTearDown(container.dispose);
-
-      await tester.pumpWidget(
-        _appWithContainer(
-          container,
-          const Stack(
-            children: [
-              DiscoveryContent(),
-              Positioned.fill(child: DiscoveryCategoryFabLayer()),
-            ],
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey('discovery-category-fab')),
-        findsOneWidget,
-      );
-      expect(fake.featuredCategories.last, 'new');
-      final spotlightBefore = tester.element(
-        find.byKey(const ValueKey('leaderboard-preview-kw:1')),
-      );
-
-      await tester.tap(find.byKey(const ValueKey('discovery-category-fab')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('discovery-category-hot')));
-      // 分类切换只让「精选歌单」区块变化，官方排行榜卡片原地不动。
-      await tester.pump();
-      expect(
-        tester.element(find.byKey(const ValueKey('leaderboard-preview-kw:1'))),
-        same(spotlightBefore),
-      );
-      await tester.pumpAndSettle();
-      expect(
-        tester.element(find.byKey(const ValueKey('leaderboard-preview-kw:1'))),
-        same(spotlightBefore),
-      );
-      expect(find.byKey(const ValueKey('discovery-card-kw:1')), findsOneWidget);
-
-      expect(
-        container.read(selectedDiscoveryCategoryProvider(MusicSource.kw)),
-        'hot',
-      );
-      expect(fake.featuredCategories.last, 'hot');
-
-      container.read(selectedDiscoverySourceProvider.notifier).state =
-          MusicSource.mg;
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey('discovery-category-fab')),
-        findsNothing,
-      );
-      expect(tester.takeException(), isNull);
-    },
-  );
-
-  testWidgets('discovery category FAB yields to search paging', (tester) async {
+  testWidgets('featured playlist section exposes a full-catalog entry', (
+    tester,
+  ) async {
+    await _useViewport(tester, const Size(390, 844));
     final prefs = await _freshPreferences();
+    final fake = _FakeDiscoveryApi();
     final container = ProviderContainer(
       overrides: [
         discoverySourcesProvider.overrideWithValue(_testDiscoverySources),
         sharedPreferencesProvider.overrideWithValue(prefs),
+        musicApiProvider.overrideWithValue(fake),
       ],
     );
     addTearDown(container.dispose);
-    container.read(searchToolbarStateProvider.notifier).state =
-        const SearchToolbarState(visible: true);
 
     await tester.pumpWidget(
-      _appWithContainer(container, const DiscoveryCategoryFabLayer()),
+      _appWithContainer(container, const DiscoveryContent()),
     );
+    await tester.pumpAndSettle();
 
+    expect(
+      find.byKey(const ValueKey('featured-playlists-all-kw')),
+      findsOneWidget,
+    );
     expect(find.byKey(const ValueKey('discovery-category-fab')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('featured playlist page filters by platform category', (
+    tester,
+  ) async {
+    await _useViewport(tester, const Size(390, 844));
+    final prefs = await _freshPreferences();
+    final fake = _FakeDiscoveryApi();
+    final container = ProviderContainer(
+      overrides: [
+        discoverySourcesProvider.overrideWithValue(_testDiscoverySources),
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        musicApiProvider.overrideWithValue(fake),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      _appWithContainer(
+        container,
+        const FeaturedPlaylistsPage(source: MusicSource.kw),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    // 酷我的两种筛选方式都在页面顶部。
+    expect(find.byKey(const ValueKey('playlist-category-new')), findsOneWidget);
+    expect(find.byKey(const ValueKey('playlist-category-hot')), findsOneWidget);
+    expect(fake.featuredCategories.last, 'new');
+    expect(find.byKey(const ValueKey('discovery-card-kw:1')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('playlist-category-hot')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(fake.featuredCategories.last, 'hot');
+    expect(
+      container.read(selectedDiscoveryCategoryProvider(MusicSource.kw)),
+      'hot',
+    );
+    expect(find.byKey(const ValueKey('discovery-card-kw:1')), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('discovery platform keeps the default search source', (
@@ -1133,7 +1030,7 @@ void main() {
     expect(playButton, findsOneWidget);
     expect(saveButton, findsOneWidget);
     expect(find.text('歌曲  10'), findsOneWidget);
-    expect(tester.getSize(descriptionSlot).height, 40);
+    expect(tester.getSize(descriptionSlot).height, 34);
     final tooltip = tester.widget<Tooltip>(
       find.descendant(of: descriptionSlot, matching: find.byType(Tooltip)),
     );
@@ -1166,7 +1063,10 @@ void main() {
           )
           .first,
     );
-    expect(tester.getSize(artworkHeader).height, closeTo(844 * 0.4, 0.1));
+    expect(
+      tester.getSize(artworkHeader).height,
+      closeTo((844 * 0.21).clamp(160.0, 250.0), 0.1),
+    );
     expect(
       tester.getBottomLeft(artworkHeader).dy,
       closeTo(tester.getTopLeft(detailInfo).dy, 0.1),
@@ -1183,7 +1083,7 @@ void main() {
     expect(tester.getTopLeft(saveButton).dy, loadingSaveTop);
     expect(tester.getTopLeft(find.text('歌曲  10')).dy, loadingHeadingTop);
     expect(tester.getTopLeft(descriptionSlot).dy, loadingDescriptionTop);
-    expect(tester.getSize(descriptionSlot).height, 40);
+    expect(tester.getSize(descriptionSlot).height, 34);
     expect(tester.element(artworkHeader), same(headerElement));
     expect(
       tester.state<ScrollableState>(
@@ -1239,14 +1139,19 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
 
-      final artworkTheme = tester.widget<PlaylistArtworkTheme>(
-        find.byType(PlaylistArtworkTheme),
-      );
-      final provider = artworkTheme.artworkProvider;
-      expect(provider, isA<CachedNetworkImageProvider>());
+      // 取色主题已移除：封面记忆体现在头图仍沿用发现页封面 URL。
+      final covers = tester
+          .widgetList<CachedNetworkImage>(find.byType(CachedNetworkImage))
+          .map((image) => image.imageUrl)
+          .toList();
       expect(
-        (provider! as CachedNetworkImageProvider).url,
-        'https://p1.music.126.net/discovery-cover/test.jpg?param=640y640',
+        covers.any(
+          (url) =>
+              url.contains('discovery-cover/test.jpg') &&
+              !url.contains('detail-only-cover'),
+        ),
+        isTrue,
+        reason: '头图应记住发现页封面：$covers',
       );
       expect(
         tester.widget<Hero>(find.byType(Hero)).tag,

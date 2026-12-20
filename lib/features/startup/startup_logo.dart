@@ -14,49 +14,33 @@ class StartupLogo extends StatefulWidget {
 }
 
 class _StartupLogoState extends State<StartupLogo>
-    with TickerProviderStateMixin {
+    with SingleTickerProviderStateMixin {
   late final AnimationController _entry = AnimationController(
     duration: const Duration(milliseconds: 1200),
-    vsync: this,
-  );
-  late final AnimationController _glow = AnimationController(
-    duration: const Duration(milliseconds: 2400),
     vsync: this,
   );
 
   @override
   void initState() {
     super.initState();
-    _entry
-      ..addStatusListener((status) {
-        if (status == AnimationStatus.completed) {
-          _glow.repeat(reverse: true);
-        }
-      })
-      ..forward();
+    _entry.forward();
   }
 
   @override
   void dispose() {
     _entry.dispose();
-    _glow.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-
     return AnimatedBuilder(
-      animation: Listenable.merge([_entry, _glow]),
+      animation: _entry,
       builder: (context, child) {
         final draw = _segment(_entry.value, 0.0, 0.65);
         final reveal = _segment(_entry.value, 0.68, 0.96, Curves.easeOutCubic);
         final strokeFade =
             1 - _segment(_entry.value, 0.78, 0.98, Curves.easeOutCubic);
-        final breathe = Curves.easeInOutSine.transform(_glow.value);
-        final glowAlpha = reveal * (0.08 + 0.05 * breathe);
-        final glowBlur = 22.0 + 10.0 * breathe;
 
         return Container(
           width: widget.size,
@@ -64,25 +48,6 @@ class _StartupLogoState extends State<StartupLogo>
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(widget.size * 0.24),
-            boxShadow: [
-              BoxShadow(
-                color: scheme.shadow.withValues(
-                  alpha: scheme.brightness == Brightness.light ? 0.16 : 0.34,
-                ),
-                blurRadius: 22,
-                offset: const Offset(0, 12),
-              ),
-              BoxShadow(
-                color: scheme.primary.withValues(alpha: glowAlpha),
-                blurRadius: glowBlur,
-                spreadRadius: 1,
-              ),
-              BoxShadow(
-                color: scheme.tertiary.withValues(alpha: glowAlpha * 0.7),
-                blurRadius: glowBlur * 0.8,
-                offset: const Offset(0, 14),
-              ),
-            ],
           ),
           child: Stack(
             fit: StackFit.expand,

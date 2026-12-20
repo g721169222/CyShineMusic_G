@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import 'morphing_menu_motion.dart';
 import 'morphing_menu_surface.dart';
+import '../app_corner.dart';
 
 export 'morphing_menu_motion.dart' show MorphingMenuMotionStyle;
 
@@ -159,8 +160,8 @@ class _MorphingMenuButtonState extends State<MorphingMenuButton> {
           animation: _route?.animation ?? kAlwaysDismissedAnimation,
           builder: (context, child) => Opacity(
             opacity: 1 - _surfaceCover(),
-            // Hide the whole source surface, including its border, shadow
-            // and ink. Opacity keeps the hit area for a quick reopen.
+            // Hide the whole source surface, including its border and ink.
+            // Opacity keeps the hit area for a quick reopen.
             child: child,
           ),
           child:
@@ -390,7 +391,7 @@ class _MorphingMenuTile extends StatelessWidget {
         child: InkWell(
           autofocus: autofocus,
           onTap: enabled ? onSelected : null,
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(appRectRadius),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14),
             child: Row(

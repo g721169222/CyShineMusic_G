@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
-import '../../core/ui/app_scrollbar.dart';
-import '../../core/ui/app_sheet.dart';
+import '../../core/ui/app_corner.dart';
+import '../../core/ui/app_floating_dialog.dart';
+import '../../core/ui/focusable_tap.dart';
 import '../../core/ui/widgets/app_navigation_button.dart';
 import 'playlist_models.dart';
 import 'playlist_store.dart';
@@ -11,212 +12,131 @@ import 'widgets/playlist_artwork.dart';
 
 enum PlaylistBrowserMode { browse, addSongs }
 
+/// 选择歌单：统一用与「选择下载音质」一致的悬浮窗口呈现（不再半屏弹出）。
 Future<String?> showPlaylistBrowserSheet(
   BuildContext context, {
   PlaylistBrowserMode mode = PlaylistBrowserMode.browse,
-  bool fromPlayer = false,
 }) {
-  if (fromPlayer) {
-    return showAppSheet<String>(
-      context: context,
-      detents: prism.snapSheetDetents,
-      fitsContent: true,
-      neutralSurface: true,
-      floating: true,
-      builder: (_) => _PlaylistBrowserSheet(mode: mode, fromPlayer: true),
-    );
-  }
-  return showAppSheet<String>(
+  return showAppFloatingDialog<String>(
     context: context,
-    detents: prism.snapSheetDetents,
-    maxHeight: 1000,
-    floating: false,
-    builder: (_) => _PlaylistBrowserSheet(mode: mode),
+    maxHeightFactor: 0.72,
+    builder: (_) => _PlaylistBrowserDialog(mode: mode),
   );
 }
 
-class _PlaylistBrowserSheet extends ConsumerStatefulWidget {
-  const _PlaylistBrowserSheet({required this.mode, this.fromPlayer = false});
+class _PlaylistBrowserDialog extends ConsumerStatefulWidget {
+  const _PlaylistBrowserDialog({required this.mode});
 
   final PlaylistBrowserMode mode;
-  final bool fromPlayer;
 
   @override
-  ConsumerState<_PlaylistBrowserSheet> createState() =>
-      _PlaylistBrowserSheetState();
+  ConsumerState<_PlaylistBrowserDialog> createState() =>
+      _PlaylistBrowserDialogState();
 }
 
-class _PlaylistBrowserSheetState extends ConsumerState<_PlaylistBrowserSheet> {
-  final _desktopController = ScrollController();
+class _PlaylistBrowserDialogState
+    extends ConsumerState<_PlaylistBrowserDialog> {
+  final _scrollController = ScrollController();
 
   @override
   void dispose() {
-    _desktopController.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final scheme = prism.Theme.of(context).colorScheme;
+    final scheme = Theme.of(context).colorScheme;
     final playlists = ref.watch(localPlaylistsProvider);
     final selecting = widget.mode == PlaylistBrowserMode.addSongs;
-    final scrollController =
-        PrimaryScrollController.maybeOf(context) ?? _desktopController;
-    if (widget.fromPlayer) {
-      return AppSheetLayout(
-        title: '添加到歌单',
-        centerTitle: true,
-        subtitle: '${playlists.length} 个歌单',
-        body: AppScrollbar(
-          controller: scrollController,
-          child: playlists.isEmpty
-              ? _EmptyPlaylists(
-                  controller: scrollController,
-                  selecting: true,
-                  shrinkWrap: true,
-                )
-              : prism.PrismListView(
-                  controller: scrollController,
-                  shrinkWrap: true,
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-                  itemCount: playlists.length,
-                  itemBuilder: (context, index) => prism.ItemPositionProvider(
-                    position: prism.ItemPosition.get(index, playlists.length),
-                    child: _PlaylistSheetTile(
-                      playlist: playlists[index],
-                      selecting: true,
-                      grouped: true,
-                      onTap: () => Navigator.of(
-                        context,
-                      ).pop('/playlists/${playlists[index].id}'),
-                    ),
-                  ),
-                ),
-        ),
-      );
-    }
-    return prism.SurfaceScope(
-      level: prism.SurfaceLevel.page,
-      child: prism.Surface(
-        color: prism.SurfaceLevel.page.colorOf(scheme),
-        child: SafeArea(
-          top: false,
-          child: Column(
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 18, 10, 8),
+          child: Row(
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 16, 12, 8),
-                child: Row(
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: scheme.secondaryContainer,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  selecting
+                      ? Icons.playlist_add_rounded
+                      : Icons.queue_music_rounded,
+                  color: scheme.onSecondaryContainer,
+                  size: 24,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            selecting ? '添加歌曲到' : '我的歌单',
-                            style: prism.AppTextStyle.title3.of(
-                              context,
-                              emphasized: true,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '${playlists.length} 个歌单',
-                            style: TextStyle(
-                              color: scheme.onSurfaceVariant,
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ],
+                    Text(
+                      selecting ? '添加歌曲到' : '我的歌单',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: scheme.onSurface,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
+                        height: 1.1,
                       ),
                     ),
-                    AppNavigationButton.close(
-                      onPressed: () => Navigator.of(context).pop(),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${playlists.length} 个歌单',
+                      style: TextStyle(
+                        color: scheme.onSurfaceVariant,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ],
                 ),
               ),
-              if (!selecting)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-                  child: _FixedManagementTile(
-                    onTap: () => Navigator.of(context).pop('/playlists'),
-                  ),
-                ),
-              const prism.Divider(height: 1),
-              Expanded(
-                child: AppScrollbar(
-                  controller: scrollController,
-                  child: playlists.isEmpty
-                      ? _EmptyPlaylists(
-                          controller: scrollController,
-                          selecting: selecting,
-                        )
-                      : prism.PrismListView(
-                          controller: scrollController,
-                          padding: const EdgeInsets.fromLTRB(12, 10, 12, 24),
-                          itemCount: playlists.length,
-                          gap: 6,
-                          itemBuilder: (context, index) {
-                            final playlist = playlists[index];
-                            return _PlaylistSheetTile(
-                              playlist: playlist,
-                              selecting: selecting,
-                              onTap: () => Navigator.of(
-                                context,
-                              ).pop('/playlists/${playlist.id}'),
-                            );
-                          },
-                        ),
+              TvButtonFocus(
+                borderRadius: pillBorderRadius,
+                onPressed: () => Navigator.of(context).pop(),
+                child: AppNavigationButton.close(
+                  onPressed: () => Navigator.of(context).pop(),
                 ),
               ),
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _FixedManagementTile extends StatelessWidget {
-  const _FixedManagementTile({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = prism.Theme.of(context).colorScheme;
-    return prism.Card(
-      onPressed: onTap,
-      radius: 20,
-      child: prism.ListRow(
-        minHeight: 72,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        leading: Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: scheme.primary,
-            borderRadius: BorderRadius.circular(15),
-          ),
-          alignment: Alignment.center,
-          child: Icon(
-            Icons.library_music_rounded,
-            color: scheme.onPrimary,
-            size: 23,
-          ),
+        Flexible(
+          child: playlists.isEmpty
+              ? _EmptyPlaylists(
+                  controller: _scrollController,
+                  selecting: selecting,
+                  shrinkWrap: true,
+                )
+              : ListView.separated(
+                  controller: _scrollController,
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.fromLTRB(12, 6, 12, 16),
+                  itemCount: playlists.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 6),
+                  itemBuilder: (context, index) {
+                    final playlist = playlists[index];
+                    return _PlaylistSheetTile(
+                      playlist: playlist,
+                      selecting: selecting,
+                      autofocus: index == 0,
+                      onTap: () => Navigator.of(
+                        context,
+                      ).pop('/playlists/${playlist.id}'),
+                    );
+                  },
+                ),
         ),
-        title: const Text(
-          '歌单管理',
-          style: TextStyle(fontWeight: FontWeight.w600),
-        ),
-        subtitle: const Text(
-          '新建、导入、重命名与整理歌单',
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-        ),
-        trailing: const Icon(Icons.chevron_right_rounded),
-      ),
+      ],
     );
   }
 }
@@ -226,77 +146,53 @@ class _PlaylistSheetTile extends StatelessWidget {
     required this.playlist,
     required this.selecting,
     required this.onTap,
-    this.grouped = false,
+    this.autofocus = false,
   });
 
   final LocalPlaylist playlist;
   final bool selecting;
   final VoidCallback onTap;
-  final bool grouped;
+  final bool autofocus;
 
   @override
   Widget build(BuildContext context) {
     final scheme = prism.Theme.of(context).colorScheme;
-    if (grouped) {
-      return prism.DecorationListItem(
-        onPressed: onTap,
-        leading: PlaylistCover(
-          playlist: playlist,
-          size: 44,
-          radius: 12,
-          placeholder: Container(
-            width: 44,
-            height: 44,
-            color: scheme.secondaryContainer,
-            child: Icon(
-              Icons.queue_music_rounded,
-              color: scheme.onSecondaryContainer,
-            ),
-          ),
-        ),
-        title: Text(
-          playlist.name,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-        ),
-        subtitle: Text(
-          '${playlist.tracks.length} 首歌曲',
-          style: prism.AppTextStyle.footnote.of(context),
-        ),
-        trailing: const Icon(Icons.add_rounded, size: 20),
-      );
-    }
-    return prism.Card(
+    return TvButtonFocus(
+      borderRadius: BorderRadius.circular(appRectRadius),
       onPressed: onTap,
-      radius: 18,
-      child: prism.ListRow(
-        minHeight: 68,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        leading: PlaylistCover(
-          playlist: playlist,
-          size: 44,
-          radius: 14,
-          placeholder: Container(
-            width: 44,
-            height: 44,
-            color: scheme.secondaryContainer,
-            alignment: Alignment.center,
-            child: Icon(
-              Icons.queue_music_rounded,
-              color: scheme.onSecondaryContainer,
-              size: 23,
+      autofocus: autofocus,
+      child: prism.Card(
+        onPressed: onTap,
+        radius: appRectRadius,
+        child: prism.ListRow(
+          minHeight: 68,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          leading: PlaylistCover(
+            playlist: playlist,
+            size: 44,
+            radius: appRectRadius,
+            placeholder: Container(
+              width: 44,
+              height: 44,
+              color: scheme.secondaryContainer,
+              alignment: Alignment.center,
+              child: Icon(
+                Icons.queue_music_rounded,
+                color: scheme.onSecondaryContainer,
+                size: 23,
+              ),
             ),
           ),
-        ),
-        title: Text(
-          playlist.name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontWeight: FontWeight.w600),
-        ),
-        subtitle: Text('${playlist.tracks.length} 首歌曲'),
-        trailing: Icon(
-          selecting ? Icons.add_rounded : Icons.chevron_right_rounded,
+          title: Text(
+            playlist.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          subtitle: Text('${playlist.tracks.length} 首歌曲'),
+          trailing: Icon(
+            selecting ? Icons.add_rounded : Icons.chevron_right_rounded,
+          ),
         ),
       ),
     );
@@ -316,12 +212,12 @@ class _EmptyPlaylists extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = prism.Theme.of(context).colorScheme;
+    final scheme = Theme.of(context).colorScheme;
     return ListView(
       shrinkWrap: shrinkWrap,
       controller: controller,
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(24, 36, 24, 24),
+      padding: const EdgeInsets.fromLTRB(24, 28, 24, 30),
       children: [
         Icon(
           Icons.playlist_add_rounded,

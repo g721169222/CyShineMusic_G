@@ -334,7 +334,6 @@ class EqualizerSettings {
     inputGainDb: 0,
     outputGainDb: 0,
     bands: [],
-    presetId: 'builtin.original',
   );
 }
 
@@ -369,7 +368,6 @@ EqualizerPreset _preset(
 }
 
 final equalizerPresets = List<EqualizerPreset>.unmodifiable([
-  const EqualizerPreset(id: 'builtin.original', label: '原声'),
   _preset('builtin.studio_reference', '录音室参考', -2, [
     _band('reference.foundation', EqualizerFilterType.lowShelf, 90, 1.5),
     _band('reference.mud', EqualizerFilterType.peaking, 320, -1.2, 1.1),
@@ -620,7 +618,14 @@ class EqualizerNotifier extends Notifier<EqualizerSettings> {
     try {
       final decoded = jsonDecode(encoded);
       if (decoded is! Map) throw const FormatException();
-      return EqualizerSettings.fromJson(Map<String, dynamic>.from(decoded));
+      final loaded = EqualizerSettings.fromJson(
+        Map<String, dynamic>.from(decoded),
+      );
+      // 「原声」预设已移除：旧配置落在该预设时等同未启用均衡器。
+      if (loaded.presetId == 'builtin.original') {
+        return loaded.copyWith(enabled: false, clearPreset: true);
+      }
+      return loaded;
     } catch (_) {
       unawaited(_preferences.remove(_equalizerStorageKey));
       return EqualizerSettings.fallback;
@@ -675,7 +680,7 @@ class EqualizerNotifier extends Notifier<EqualizerSettings> {
   void applyPreset(EqualizerPreset preset) {
     _update(
       EqualizerSettings(
-        enabled: state.enabled,
+        enabled: true,
         inputGainDb: preset.inputGainDb,
         outputGainDb: preset.outputGainDb,
         bands: List.unmodifiable(preset.bands),

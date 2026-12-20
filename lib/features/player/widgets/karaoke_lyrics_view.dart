@@ -12,20 +12,13 @@ import '../../../theme/app_motion.dart';
 import '../lyric_parser.dart';
 import '../player_controller.dart';
 import 'lyric_line.dart';
-import 'player_layout.dart';
+import 'lyric_motion.dart';
 
 const double _kLyricScrollAnchor = 0.42;
 const double _kLyricScrollStiffness = 210;
 const double _kLyricScrollDamping = 27;
 const double _kLyricEdgeFadeExtent = 48;
-// Horizontal breathing room INSIDE the list row, around each blurred tile.
-// Every ancestor clip (list viewport, compact pager ClipRect, PageView) sits
-// flush against the panel edge; a blur halo extends ~3*sigma (~11px at the
-// deepest 3.65 sigma) past the glyphs, so without this inset the halo is
-// sliced into a hard vertical seam at the first/last glyph. Keep the padding
-// inside each row so the panel and pager clips leave room for the blur.
 const Duration _kLyricLineLayoutDuration = Duration(milliseconds: 380);
-const Duration _kLyricBlurRestoreDelay = Duration(seconds: 3);
 
 class LyricDocumentScope extends InheritedWidget {
   const LyricDocumentScope({
@@ -50,7 +43,7 @@ class KaraokeLyricsView extends ConsumerStatefulWidget {
     required this.lyrics,
     required this.showTranslation,
     this.edgeFadeEnabled = true,
-    this.horizontalPadding = playerContentInset,
+    this.horizontalPadding = 0,
   });
 
   final KaraokeLyrics lyrics;
@@ -73,13 +66,10 @@ class _KaraokeLyricsViewState extends ConsumerState<KaraokeLyricsView>
   final _anchorMs = ValueNotifier<int>(0);
   final _playing = ValueNotifier<bool>(false);
   final _buffering = ValueNotifier<bool>(false);
-  final _blurSuppressed = ValueNotifier<bool>(false);
   int _activeIndex = -1;
   int? _selectedIndex;
   Timer? _selectedLineTimer;
   Timer? _autoScrollResumeTimer;
-  Timer? _blurRestoreTimer;
-  Timer? _manualBlurRestoreTimer;
   Timer? _translationAnchorTimer;
   late final Ticker _translationLayoutTicker;
   late final Ticker _lyricScrollTicker;
@@ -92,8 +82,6 @@ class _KaraokeLyricsViewState extends ConsumerState<KaraokeLyricsView>
   bool _translationCorrectionScheduled = false;
   bool _lyricScrollTargetIsRough = false;
   bool _userScrollLocked = false;
-  bool _manualBlurSuppressed = false;
-  bool _selectionBlurSuppressed = false;
   bool _skipNextLineStagger = false;
   int _lyricStaggerGeneration = 0;
   int _lyricStaggerVisibleStartIndex = 0;
@@ -131,7 +119,14 @@ class _KaraokeLyricsViewState extends ConsumerState<KaraokeLyricsView>
     _scheduleScrollToActive(retriesLeft: 1);
     _scheduleLineAdvance();
     ref.listenManual(
-      settingsProvider.select((s) => (s.lyricFontWeight, s.lyricFontSize)),
+      settingsProvider.select(
+        (s) => (
+          s.lyricFontWeight,
+          s.lyricFontSize,
+          s.effectiveLyricFontWeightLandscape,
+          s.effectiveLyricFontSizeLandscape,
+        ),
+      ),
       (previous, next) {
         if (!_acceptDocumentUpdates) return;
         _beginTranslationLayoutAnchor(
@@ -193,7 +188,6 @@ class _KaraokeLyricsViewState extends ConsumerState<KaraokeLyricsView>
 
   void _pauseVisualSyncForAppLifecycle() {
     _autoScrollResumeTimer?.cancel();
-    _manualBlurRestoreTimer?.cancel();
     _lineAdvanceTimer?.cancel();
     _lyricStaggerResetTimer?.cancel();
     _stopTranslationLayoutAnchor();
@@ -201,9 +195,7 @@ class _KaraokeLyricsViewState extends ConsumerState<KaraokeLyricsView>
     _lineLayoutStopwatch.stop();
     _anchorAge.stop();
     _userScrollLocked = false;
-    _manualBlurSuppressed = false;
     _playing.value = false;
-    _syncBlurSuppression();
   }
 
   void _resumeVisualSyncForAppLifecycle() {
@@ -223,7 +215,6 @@ class _KaraokeLyricsViewState extends ConsumerState<KaraokeLyricsView>
     // not materialized until after the first jump.
     _scheduleScrollToActive(retriesLeft: 2, immediate: true);
     _scheduleLineAdvance();
-    _scheduleSelectionBlurRestore();
   }
 
   @override
@@ -246,18 +237,13 @@ class _KaraokeLyricsViewState extends ConsumerState<KaraokeLyricsView>
       if (_selectedIndex case final selected?) _selectLine(selected);
       if (_userScrollLocked) {
         _releaseAutoScrollAfterUserScroll();
-      } else {
-        _scheduleSelectionBlurRestore();
       }
     }
-    _syncBlurSuppression();
   }
 
   void _freezeDocument() {
     _selectedLineTimer?.cancel();
     _autoScrollResumeTimer?.cancel();
-    _blurRestoreTimer?.cancel();
-    _manualBlurRestoreTimer?.cancel();
     _lyricStaggerResetTimer?.cancel();
     _lineAdvanceTimer?.cancel();
     _stopTranslationLayoutAnchor();
@@ -278,15 +264,10 @@ class _KaraokeLyricsViewState extends ConsumerState<KaraokeLyricsView>
       _lineKeys.clear();
       _selectedIndex = null;
       _selectedLineTimer?.cancel();
-      _blurRestoreTimer?.cancel();
-      _manualBlurRestoreTimer?.cancel();
       _lyricStaggerResetTimer?.cancel();
-      _manualBlurSuppressed = false;
-      _selectionBlurSuppressed = false;
       _skipNextLineStagger = false;
       _lyricStaggerGeneration++;
       _lyricStaggerShiftPx = 0;
-      _syncBlurSuppression();
       final current = ref.read(playerControllerProvider);
       final position = current.position;
       _reanchorPlaybackClock(position);
@@ -305,8 +286,6 @@ class _KaraokeLyricsViewState extends ConsumerState<KaraokeLyricsView>
     WidgetsBinding.instance.removeObserver(this);
     _selectedLineTimer?.cancel();
     _autoScrollResumeTimer?.cancel();
-    _blurRestoreTimer?.cancel();
-    _manualBlurRestoreTimer?.cancel();
     _translationAnchorTimer?.cancel();
     _lyricStaggerResetTimer?.cancel();
     _lineAdvanceTimer?.cancel();
@@ -316,7 +295,6 @@ class _KaraokeLyricsViewState extends ConsumerState<KaraokeLyricsView>
     _anchorMs.dispose();
     _playing.dispose();
     _buffering.dispose();
-    _blurSuppressed.dispose();
     super.dispose();
   }
 
@@ -324,7 +302,6 @@ class _KaraokeLyricsViewState extends ConsumerState<KaraokeLyricsView>
     if (!_documentLive) return;
     _cancelLyricStagger();
     _skipNextLineStagger = true;
-    _suppressBlurForSelection();
     if (_selectedIndex != index) {
       setState(() => _selectedIndex = index);
     }
@@ -349,7 +326,7 @@ class _KaraokeLyricsViewState extends ConsumerState<KaraokeLyricsView>
         (next - previous).abs() <= 10 &&
         !_userScrollLocked &&
         !skipLineStagger &&
-        !MediaQuery.disableAnimationsOf(context);
+        !lyricMotionDisabled(context);
     setState(() => _activeIndex = next);
     _lineLayoutStopwatch
       ..reset()
@@ -431,23 +408,14 @@ class _KaraokeLyricsViewState extends ConsumerState<KaraokeLyricsView>
   void _holdAutoScrollForUser() {
     if (!_documentLive) return;
     _autoScrollResumeTimer?.cancel();
-    _manualBlurRestoreTimer?.cancel();
     _stopTranslationLayoutAnchor();
     _stopLyricScroll(resetVelocity: true);
     _cancelLyricStagger();
     _userScrollLocked = true;
-    _manualBlurSuppressed = true;
-    _syncBlurSuppression();
   }
 
   void _releaseAutoScrollAfterUserScroll() {
     if (!_documentLive || !_userScrollLocked) return;
-    _manualBlurRestoreTimer?.cancel();
-    _manualBlurRestoreTimer = Timer(_kLyricBlurRestoreDelay, () {
-      if (!mounted || !_documentLive || !_appLifecycleActive) return;
-      _manualBlurSuppressed = false;
-      _syncBlurSuppression();
-    });
     _autoScrollResumeTimer?.cancel();
     _autoScrollResumeTimer = Timer(const Duration(milliseconds: 1800), () {
       if (!mounted || !_documentLive || !_appLifecycleActive) return;
@@ -487,7 +455,7 @@ class _KaraokeLyricsViewState extends ConsumerState<KaraokeLyricsView>
       final target = _lyricScrollTarget;
       if (target == null) return;
 
-      if (immediate || MediaQuery.disableAnimationsOf(context)) {
+      if (immediate || lyricMotionDisabled(context)) {
         _controller.jumpTo(target);
         if (_lyricScrollTargetIsRough && retriesLeft > 0) {
           _scheduleScrollToActive(
@@ -708,35 +676,6 @@ class _KaraokeLyricsViewState extends ConsumerState<KaraokeLyricsView>
         _controller.jumpTo(target);
       }
       _stopLyricScroll(resetVelocity: true);
-      _scheduleSelectionBlurRestore();
-    }
-  }
-
-  void _suppressBlurForSelection() {
-    if (!_documentLive) return;
-    _blurRestoreTimer?.cancel();
-    _selectionBlurSuppressed = true;
-    _syncBlurSuppression();
-    // A failed/no-op seek must not leave the focus effect disabled forever.
-    _scheduleSelectionBlurRestore();
-  }
-
-  void _scheduleSelectionBlurRestore({
-    Duration delay = _kLyricBlurRestoreDelay,
-  }) {
-    if (!_documentLive || !_selectionBlurSuppressed) return;
-    _blurRestoreTimer?.cancel();
-    _blurRestoreTimer = Timer(delay, () {
-      if (!mounted || !_documentLive || !_appLifecycleActive) return;
-      _selectionBlurSuppressed = false;
-      _syncBlurSuppression();
-    });
-  }
-
-  void _syncBlurSuppression() {
-    final suppressed = _manualBlurSuppressed || _selectionBlurSuppressed;
-    if (_blurSuppressed.value != suppressed) {
-      _blurSuppressed.value = suppressed;
     }
   }
 
@@ -760,7 +699,7 @@ class _KaraokeLyricsViewState extends ConsumerState<KaraokeLyricsView>
 
     final generation = ++_translationAnchorGeneration;
     _translationAnchorY = anchorY;
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (lyricMotionDisabled(context)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted ||
             !_documentLive ||
@@ -896,9 +835,6 @@ class _KaraokeLyricsViewState extends ConsumerState<KaraokeLyricsView>
         itemBuilder: (context, index) {
           final line = lines[index];
           final active = index == _activeIndex;
-          final distance = _activeIndex < 0
-              ? index
-              : (index - _activeIndex).abs();
           return StaggeredLyricLine(
             // The key sits OUTSIDE the stagger Transform on purpose: line
             // measurements (_activeLineCenterInViewport and friends) start
@@ -921,8 +857,6 @@ class _KaraokeLyricsViewState extends ConsumerState<KaraokeLyricsView>
                 line: line,
                 active: active,
                 selected: index == _selectedIndex,
-                distance: distance,
-                blurSuppressed: _blurSuppressed,
                 showTranslation: widget.showTranslation,
                 anchorMs: _anchorMs,
                 playing: _playing,

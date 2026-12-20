@@ -22,10 +22,12 @@ import android.view.Surface
 import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.webkit.MimeTypeMap
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
+import com.ryanheise.audioservice.AudioService
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -45,6 +47,7 @@ class MainActivity : AudioServiceActivity() {
     private val audioIntentChannel = "cy_shine_music/audio_intent"
     private val nativeTaggerChannel = "cy_shine_music/native_tagger"
     private val appTaskChannel = "cy_shine_music/app_task"
+    private val screenAwakeChannel = "cy_shine_music/screen_awake"
     private val storageBrowserChannel = "cy_shine_music/storage_browser"
     private var incomingAudioChannel: MethodChannel? = null
     private var pendingAudioUri: Uri? = null
@@ -90,6 +93,24 @@ class MainActivity : AudioServiceActivity() {
         }
     }
 
+    private fun forceExitApp() {
+        // 确认退出：先停掉音频前台服务并移除任务，再结束整个进程，
+        // 保证退出后不在后台继续播放或保留通知。
+        try {
+            stopService(Intent(applicationContext, AudioService::class.java))
+        } catch (_: Throwable) {
+        }
+        try {
+            finishAndRemoveTask()
+        } catch (_: Throwable) {
+            finish()
+        }
+        Handler(Looper.getMainLooper()).postDelayed({
+            android.os.Process.killProcess(android.os.Process.myPid())
+            Runtime.getRuntime().exit(0)
+        }, 180)
+    }
+
     override fun onDestroy() {
         screenCorners?.dispose()
         screenCorners = null
@@ -100,6 +121,14 @@ class MainActivity : AudioServiceActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         screenCorners = ScreenCornersBridge(this, flutterEngine.dartExecutor.binaryMessenger)
+        // 设备类型识别：遥控器能力只在电视情景生效。
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "cy_shine_music/device_kind")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "detect" -> result.success(detectDeviceKind())
+                    else -> result.notImplemented()
+                }
+            }
         if (!flutterEngine.plugins.has(ArtworkColorsPlugin::class.java)) {
             flutterEngine.plugins.add(ArtworkColorsPlugin())
         }
@@ -109,26 +138,6 @@ class MainActivity : AudioServiceActivity() {
         if (!flutterEngine.plugins.has(MediaLibraryPlugin::class.java)) {
             flutterEngine.plugins.add(MediaLibraryPlugin())
         }
-        val appIcons = AppIconManager(applicationContext)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "cy_shine_music/app_icon")
-            .setMethodCallHandler { call, result ->
-                try {
-                    when (call.method) {
-                        "getCurrentIcon" -> result.success(appIcons.currentIcon())
-                        "setIcon" -> {
-                            val code = call.argument<String>("icon")
-                            if (code == null) {
-                                result.error("INVALID_ARGS", "请选择应用图标", null)
-                            } else {
-                                result.success(appIcons.setIcon(code))
-                            }
-                        }
-                        else -> result.notImplemented()
-                    }
-                } catch (error: Exception) {
-                    result.error("ICON_CHANGE_FAILED", "无法更换桌面图标", error.toString())
-                }
-            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, mediaScanChannel)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -261,6 +270,10 @@ class MainActivity : AudioServiceActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "moveToBack" -> result.success(moveTaskToBack(true))
+                    "exitApp" -> {
+                        result.success(true)
+                        forceExitApp()
+                    }
                     "exportLog" -> {
                         val path = call.argument<String>("path")
                         if (path.isNullOrBlank()) {
@@ -301,6 +314,24 @@ class MainActivity : AudioServiceActivity() {
                     }
                     "clearCrashLog" -> {
                         AndroidCrashHandler.clear(applicationContext)
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        // 电视端播放歌曲时保持屏幕常亮，避免进入屏保/休眠。
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, screenAwakeChannel)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "setEnabled" -> {
+                        val enabled = call.argument<Boolean>("enabled") == true
+                        runOnUiThread {
+                            if (enabled) {
+                                window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                            } else {
+                                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                            }
+                        }
                         result.success(null)
                     }
                     else -> result.notImplemented()
@@ -384,6 +415,28 @@ class MainActivity : AudioServiceActivity() {
         17 -> "MEMORY_LIMITER"
         18 -> "ANOMALY"
         else -> "UNKNOWN_$reason"
+    }
+
+    /**
+     * 电视判定：Android TV / 盒子会上报 uiMode 的电视类型，
+     * 部分机型只写在 ro.build.characteristics 里，两者都读一遍。
+     * 都没命中时按屏幕短边把平板、车机归为大屏。
+     */
+    private fun detectDeviceKind(): String {
+        val uiModeType = resources.configuration.uiMode and
+            android.content.res.Configuration.UI_MODE_TYPE_MASK
+        if (uiModeType == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION) {
+            return "tv"
+        }
+        val characteristics = runCatching {
+            val systemProperties = Class.forName("android.os.SystemProperties")
+            val get = systemProperties.getMethod("get", String::class.java)
+            (get.invoke(null, "ro.build.characteristics") as? String) ?: ""
+        }.getOrDefault("")
+        if (characteristics.contains("tv", ignoreCase = true)) return "tv"
+        val metrics = resources.displayMetrics
+        val shortestDp = minOf(metrics.widthPixels, metrics.heightPixels) / metrics.density
+        return if (shortestDp >= 840) "tablet" else "phone"
     }
 
     private fun handleIncomingAudioIntent(intent: Intent) {

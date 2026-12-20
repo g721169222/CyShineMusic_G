@@ -338,7 +338,7 @@ void main() {
           .widget<Text>(find.byKey(const ValueKey('player-mini-lyric-line-1')))
           .style
           ?.fontWeight,
-      FontWeight.w400,
+      FontWeight.w200,
     );
     expect(
       tester
@@ -406,48 +406,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(pageView.controller!.page, 1);
     expect(find.byType(KaraokeLyricsView), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('cover menu switch hides compact mini lyrics immediately', (
-    tester,
-  ) async {
-    const lyrics = KaraokeLyrics([
-      KaraokeLyricLine(startMs: 0, endMs: 3000, text: '第一句歌词'),
-      KaraokeLyricLine(startMs: 3000, endMs: 6000, text: '第二句歌词'),
-      KaraokeLyricLine(startMs: 6000, endMs: 9000, text: '第三句歌词'),
-    ]);
-    await _pumpPlayer(
-      tester,
-      size: const Size(390, 844),
-      track: const PlayerTrack(
-        id: 'tx:toggle-mini-lyrics',
-        kind: PlayerTrackKind.remote,
-        title: '开关测试',
-        artist: '测试歌手',
-        album: '测试专辑',
-        sourceLabel: 'QQ',
-        qualityLabel: '320k',
-      ),
-      lyrics: lyrics,
-    );
-    expect(find.byKey(const ValueKey('player-mini-lyrics')), findsOneWidget);
-    final liftedCoverTop = tester.getTopLeft(
-      find.byKey(const ValueKey('player-cover-menu-button')),
-    );
-
-    await tester.tap(find.byKey(const ValueKey('player-cover-menu-button')));
-    await _pumpUi(tester);
-    await tester.tap(
-      find.byKey(const ValueKey('player-cover-action-mini-lyrics-switch')),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.byKey(const ValueKey('player-mini-lyrics')), findsNothing);
-    final centeredCoverTop = tester.getTopLeft(
-      find.byKey(const ValueKey('player-cover-menu-button')),
-    );
-    expect(centeredCoverTop.dy - liftedCoverTop.dy, 36);
     expect(tester.takeException(), isNull);
   });
 
@@ -835,7 +793,7 @@ void main() {
       find.byKey(const ValueKey('player-cover-actions-sheet')),
       findsOneWidget,
     );
-    expect(find.text('仅在手机播放封面页显示。'), findsOneWidget);
+    expect(find.text('播放器设置'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

@@ -7,6 +7,9 @@ library;
 const String kPrimaryBaseUrl = 'https://example.com';
 const String kDefaultBaseUrl = kPrimaryBaseUrl;
 const String kDefaultDownloadDir = '/storage/emulated/0/Music/CyShineMusic';
+
+/// 本地音乐扫描目录默认值：设备存储根目录/Music（含其下一级文件夹）。
+const String kDefaultLocalMusicDir = '/storage/emulated/0/Music';
 const String _kRetiredPrimaryBaseUrl = 'https://legacy.example.com';
 
 String normalizeBaseUrl(String value) {

@@ -5,11 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/storage_location.dart';
+import '../ui/app_corner.dart';
 import '../services/saf_storage.dart';
 import '../api/dio_factory.dart';
 import '../models/enums.dart';
 import '../../theme/color_style.dart';
-import '../../theme/liquid_glass_mode.dart';
 import '../../theme/seed_palette.dart';
 import 'base_url.dart';
 
@@ -26,48 +26,59 @@ const String _kThemeSeedKey = 'theme_seed_argb';
 const String _kThemePaletteKey = 'theme_palette';
 const String _kColorStyleKey = 'theme_color_style';
 const String _kUseDynamicColorKey = 'use_dynamic_color';
-const String _kLiquidGlassModeKey = 'liquid_glass_mode';
-const String _kPlaylistArtworkColorsEnabledKey =
-    'playlist_artwork_colors_enabled';
 const String _kFlowingLightEnabledKey = 'flowing_light_enabled';
-const String _kLyricViewBlurDisabledKey = 'lyric_view_blur_disabled';
 const String _kSquareAlbumCoverEnabledKey = 'square_album_cover_enabled';
+const String _kLyricTranslationEnabledKey = 'lyric_translation_enabled';
 const String _kImmersivePlayerEnabledKey = 'immersive_player_enabled';
 const String _kLyricFontWeightKey = 'lyric_font_weight';
 const String _kLyricFontSizeKey = 'lyric_font_size';
+const String _kLyricFontWeightLandscapeKey = 'lyric_font_weight_landscape';
+const String _kLyricFontSizeLandscapeKey = 'lyric_font_size_landscape';
+const String _kDefaultsV2MigratedKey = 'defaults_v2_migrated';
 const String _kCarPadModeEnabledKey = 'car_pad_mode_enabled';
 const String _kCarDisplayEnabledKey = 'car_display_enabled';
 const String _kCarDisplaySizeKey = 'car_display_size';
 const String _kAutoPlayOnStartupKey = 'auto_play_on_startup';
+const String _kProactiveNextTrackLoadKey = 'proactive_next_track_load';
 const String _kSkipStartupScreenKey = 'skip_startup_screen';
-const String _kCheckForUpdatesOnStartupKey = 'check_for_updates_on_startup';
-const String _kUseNativeNavigationKey = 'use_native_navigation';
-const String _kNavigationModeKey = 'navigation_mode';
+const String _kStartupPageKey = 'startup_page';
 const String _kNetworkAdapterModeKey = 'network_adapter_mode';
 const String _kEnabledSearchSourcesKey = 'enabled_search_source_codes';
-const String _kQishuiSearchAddedKey = 'qishui_search_added_v1';
-const String _kAppleMusicSearchAddedKey = 'apple_music_search_added_v1';
 const String _kDefaultSearchSourceKey = 'default_search_source';
 const String _kReplaceQueueOnSearchPlayKey = 'replace_queue_on_search_play';
+const String _kInsertQueueOnSearchPlayKey = 'insert_queue_on_search_play';
+
+/// 无操作多久后自动进入播放页；0 表示关闭。
+const String _kAutoOpenPlayerSecondsKey = 'auto_open_player_seconds';
+const String _kFocusCurrentSongSecondsKey = 'focus_current_song_seconds';
 const String _kDiscoverySourceOrderKey = 'discovery_source_order';
 const String _kPlatformButtonOnLeftKey = 'platform_button_on_left';
 const String _kOnlinePlaybackQualityKey = 'online_playback_quality';
 const String _kBatchDownloadQualityKey = 'batch_download_quality';
 const String _kShowMiniLyricsKey = 'show_mini_lyrics';
+const String _kMiniLyricFontSizeKey = 'mini_lyric_font_size';
+const String _kAppCornerRadiusKey = 'app_corner_radius';
+const String _kSearchVirtualKeyboardKey = 'search_virtual_keyboard';
 const String _kGrooveShiftEnabledKey = 'groove_shift_enabled';
 const String _kAllowMixWithOthersKey = 'allow_mix_with_others';
 const String _kBluetoothLyricEnabledKey = 'bluetooth_lyric_enabled';
 const String _kBluetoothFullLyricEnabledKey = 'bluetooth_full_lyric_enabled';
 const String _kBluetoothLyricNoticeSeenKey = 'bluetooth_lyric_notice_seen';
+const String _kLyricLevelsMigratedKey = 'lyric_levels_v1_migrated';
 const String _kDebugModeKey = 'debug_mode';
 const String _kLegacyBaseUrlKey = 'base_url';
 
 const kLyricFontWeightMin = 100.0;
 const kLyricFontWeightMax = 1000.0;
-const kLyricFontWeightDefault = 200.0;
+const kLyricFontWeightDefault = 400.0;
 const kLyricFontSizeMin = 16.0;
 const kLyricFontSizeMax = 56.0;
-const kLyricFontSizeDefault = 28.0;
+const kLyricFontSizeDefault = 32.0;
+
+/// 竖屏播放页专辑图下方迷你歌词的字号（独立于歌词正文字号）。
+const kMiniLyricFontSizeMin = 14.0;
+const kMiniLyricFontSizeMax = 30.0;
+const kMiniLyricFontSizeDefault = 20.0;
 
 double normalizeLyricFontWeight(double value) =>
     (value.clamp(kLyricFontWeightMin, kLyricFontWeightMax) / 100)
@@ -77,33 +88,19 @@ double normalizeLyricFontWeight(double value) =>
 double normalizeLyricFontSize(double value) =>
     value.clamp(kLyricFontSizeMin, kLyricFontSizeMax).roundToDouble();
 
-enum AppNavigationMode {
-  native('native', '原生底栏', '系统风格底部导航栏搭配悬浮播放条'),
-  floatingCapsule('floating_capsule', '悬浮胶囊', '液态悬浮底栏，支持拖拽跟随和弹性选中动画');
+double normalizeMiniLyricFontSize(double value) =>
+    value.clamp(kMiniLyricFontSizeMin, kMiniLyricFontSizeMax).roundToDouble();
 
-  const AppNavigationMode(this.code, this.label, this.description);
+/// 点击搜索单曲时的行为。
+enum SearchPlayMode {
+  /// 只播放这一首，其它歌曲留在队列里。
+  playSingle,
 
-  final String code;
-  final String label;
-  final String description;
+  /// 播放并替换整个播放列表。
+  replaceQueue,
 
-  // Kept as source-compatible aliases for older integrations and persisted
-  // settings. They are intentionally absent from [values], so the settings
-  // UI only exposes the two supported shell layouts.
-  static const AppNavigationMode singleCapsule =
-      AppNavigationMode.floatingCapsule;
-  static const AppNavigationMode dualCapsule =
-      AppNavigationMode.floatingCapsule;
-
-  static AppNavigationMode fromCode(String? code) {
-    if (code == 'single_capsule' || code == 'dual_capsule') {
-      return AppNavigationMode.floatingCapsule;
-    }
-    for (final mode in values) {
-      if (mode.code == code) return mode;
-    }
-    return floatingCapsule;
-  }
+  /// 插入到当前播放的歌单内（当前歌曲之后），播完继续原顺序。
+  insertToQueue,
 }
 
 @immutable
@@ -118,31 +115,37 @@ class AppSettings {
     this.themePalette = SeedPalette.defaultColors,
     required this.colorStyle,
     required this.useDynamicColor,
-    this.liquidGlassMode = LiquidGlassMode.standard,
-    this.playlistArtworkColorsEnabled = true,
     required this.flowingLightEnabled,
-    this.lyricViewBlurDisabled = false,
-    this.squareAlbumCoverEnabled = false,
+    this.squareAlbumCoverEnabled = true,
+    this.lyricTranslationEnabled = true,
     this.immersivePlayerEnabled = false,
     this.lyricFontWeight = kLyricFontWeightDefault,
     this.lyricFontSize = kLyricFontSizeDefault,
+    this.lyricFontWeightLandscape,
+    this.lyricFontSizeLandscape,
+    this.miniLyricFontSize = kMiniLyricFontSizeDefault,
+    this.appCornerRadius = kAppRectRadiusDefault,
     required this.carPadModeEnabled,
     this.carDisplayEnabled = false,
     this.carDisplaySize = 1.0,
     this.autoPlayOnStartup = false,
-    this.skipStartupScreen = false,
-    this.checkForUpdatesOnStartup = true,
-    required this.navigationMode,
+    this.proactiveNextTrackLoad = false,
+    this.skipStartupScreen = true,
+    this.startupPage = AppStartupPage.discovery,
     required this.networkAdapterMode,
     required this.enabledSearchSources,
     this.defaultSearchSource = MusicSource.all,
-    this.replaceQueueOnSearchPlay = true,
+    this.replaceQueueOnSearchPlay = false,
+    this.insertQueueOnSearchPlay = true,
+    this.autoOpenPlayerSeconds = 0,
+    this.focusCurrentSongSeconds = 0,
     required this.discoverySourceOrder,
     this.platformButtonOnLeft = false,
     required this.onlinePlaybackQuality,
     required this.batchDownloadQuality,
     required this.showMiniLyrics,
     this.grooveShiftEnabled = false,
+    this.searchVirtualKeyboard,
     required this.allowMixWithOthers,
     required this.bluetoothLyricEnabled,
     required this.bluetoothFullLyricEnabled,
@@ -160,16 +163,44 @@ class AppSettings {
   final List<int> themePalette;
   final AppColorStyle colorStyle;
   final bool useDynamicColor;
-  final LiquidGlassMode liquidGlassMode;
-  final bool playlistArtworkColorsEnabled;
 
   /// Whether the regular player backdrop animates its extracted colors.
   final bool flowingLightEnabled;
-  final bool lyricViewBlurDisabled;
   final bool squareAlbumCoverEnabled;
+
+  /// 播放页歌词是否显示翻译/罗马音（入口在播放界面设置里）。
+  final bool lyricTranslationEnabled;
   final bool immersivePlayerEnabled;
   final double lyricFontWeight;
   final double lyricFontSize;
+
+  /// 横屏歌词字号（竖屏用 [lyricFontWeight]/[lyricFontSize]）。
+  final double? lyricFontWeightLandscape;
+  final double? lyricFontSizeLandscape;
+
+  /// 竖屏播放页迷你歌词字号。
+  final double miniLyricFontSize;
+
+  /// 全应用圆角矩形的圆角尺寸（0~40，默认 10）。
+  final double appCornerRadius;
+
+  double get effectiveLyricFontWeightLandscape =>
+      lyricFontWeightLandscape ?? lyricFontWeight;
+
+  double get effectiveLyricFontSizeLandscape =>
+      lyricFontSizeLandscape ?? lyricFontSize;
+
+  /// 按屏幕方向取歌词字体粗细。
+  double lyricFontWeightFor(Orientation orientation) =>
+      orientation == Orientation.landscape
+      ? effectiveLyricFontWeightLandscape
+      : lyricFontWeight;
+
+  /// 按屏幕方向取歌词字体大小。
+  double lyricFontSizeFor(Orientation orientation) =>
+      orientation == Orientation.landscape
+      ? effectiveLyricFontSizeLandscape
+      : lyricFontSize;
 
   /// Uses the split album-and-lyrics player layout on car displays and pads.
   /// This is deliberately manual so ordinary large screens retain phone UI.
@@ -180,10 +211,13 @@ class AppSettings {
   final bool carDisplayEnabled;
   final double carDisplaySize;
   final bool autoPlayOnStartup;
+
+  /// 在线音乐播到一半时主动把下一首准备好，切歌时不用等缓冲。
+  final bool proactiveNextTrackLoad;
   final bool skipStartupScreen;
-  final bool checkForUpdatesOnStartup;
-  final AppNavigationMode navigationMode;
-  bool get useNativeNavigation => navigationMode == AppNavigationMode.native;
+
+  /// 启动后默认进入并初始化焦点的页面（发现/歌曲/设置）。
+  final AppStartupPage startupPage;
   final NetworkAdapterMode networkAdapterMode;
   final Set<MusicSource> enabledSearchSources;
   final MusicSource defaultSearchSource;
@@ -195,6 +229,22 @@ class AppSettings {
 
   /// Applies to song search results in discovery, libraries and collections.
   final bool replaceQueueOnSearchPlay;
+
+  /// 点击搜索单曲时插入到当前播放歌单（当前歌曲之后）再播放。
+  final bool insertQueueOnSearchPlay;
+
+  /// 点击搜索单曲时的实际行为。
+  SearchPlayMode get searchPlayMode {
+    if (replaceQueueOnSearchPlay) return SearchPlayMode.replaceQueue;
+    if (insertQueueOnSearchPlay) return SearchPlayMode.insertToQueue;
+    return SearchPlayMode.playSingle;
+  }
+
+  /// 无操作多少秒后自动跳到播放页；0 关闭。
+  final int autoOpenPlayerSeconds;
+
+  /// 歌单页无操作多少秒后自动把当前播放歌曲滚到屏幕上下居中；0 关闭。
+  final int focusCurrentSongSeconds;
   final List<MusicSource> discoverySourceOrder;
   final bool platformButtonOnLeft;
   final OnlinePlaybackQuality onlinePlaybackQuality;
@@ -204,6 +254,9 @@ class AppSettings {
   /// Whether playback should avoid taking exclusive audio focus so other apps
   /// can continue playing at the same time.
   final bool grooveShiftEnabled;
+
+  /// 搜索页虚拟键盘开关：null = 跟随设备（电视默认开启，手机/平板默认关闭）。
+  final bool? searchVirtualKeyboard;
   final bool allowMixWithOthers;
   final bool bluetoothLyricEnabled;
   final bool bluetoothFullLyricEnabled;
@@ -235,32 +288,37 @@ class AppSettings {
     List<int>? themePalette,
     AppColorStyle? colorStyle,
     bool? useDynamicColor,
-    LiquidGlassMode? liquidGlassMode,
-    bool? playlistArtworkColorsEnabled,
     bool? flowingLightEnabled,
-    bool? lyricViewBlurDisabled,
     bool? squareAlbumCoverEnabled,
+    bool? lyricTranslationEnabled,
     bool? immersivePlayerEnabled,
     double? lyricFontWeight,
     double? lyricFontSize,
+    double? lyricFontWeightLandscape,
+    double? lyricFontSizeLandscape,
+    double? miniLyricFontSize,
+    double? appCornerRadius,
     bool? carPadModeEnabled,
     bool? carDisplayEnabled,
     double? carDisplaySize,
     bool? autoPlayOnStartup,
+    bool? proactiveNextTrackLoad,
     bool? skipStartupScreen,
-    bool? checkForUpdatesOnStartup,
-    AppNavigationMode? navigationMode,
-    bool? useNativeNavigation,
+    AppStartupPage? startupPage,
     NetworkAdapterMode? networkAdapterMode,
     Set<MusicSource>? enabledSearchSources,
     MusicSource? defaultSearchSource,
     bool? replaceQueueOnSearchPlay,
+    bool? insertQueueOnSearchPlay,
+    int? autoOpenPlayerSeconds,
+    int? focusCurrentSongSeconds,
     List<MusicSource>? discoverySourceOrder,
     bool? platformButtonOnLeft,
     OnlinePlaybackQuality? onlinePlaybackQuality,
     OnlinePlaybackQuality? batchDownloadQuality,
     bool? showMiniLyrics,
     bool? grooveShiftEnabled,
+    bool? searchVirtualKeyboard,
     bool? allowMixWithOthers,
     bool? bluetoothLyricEnabled,
     bool? bluetoothFullLyricEnabled,
@@ -280,42 +338,46 @@ class AppSettings {
     themePalette: themePalette ?? this.themePalette,
     colorStyle: colorStyle ?? this.colorStyle,
     useDynamicColor: useDynamicColor ?? this.useDynamicColor,
-    liquidGlassMode: liquidGlassMode ?? this.liquidGlassMode,
-    playlistArtworkColorsEnabled:
-        playlistArtworkColorsEnabled ?? this.playlistArtworkColorsEnabled,
     flowingLightEnabled: flowingLightEnabled ?? this.flowingLightEnabled,
-    lyricViewBlurDisabled: lyricViewBlurDisabled ?? this.lyricViewBlurDisabled,
     squareAlbumCoverEnabled:
         squareAlbumCoverEnabled ?? this.squareAlbumCoverEnabled,
+    lyricTranslationEnabled:
+        lyricTranslationEnabled ?? this.lyricTranslationEnabled,
     immersivePlayerEnabled:
         immersivePlayerEnabled ?? this.immersivePlayerEnabled,
     lyricFontWeight: lyricFontWeight ?? this.lyricFontWeight,
     lyricFontSize: lyricFontSize ?? this.lyricFontSize,
+    lyricFontWeightLandscape:
+        lyricFontWeightLandscape ?? this.lyricFontWeightLandscape,
+    lyricFontSizeLandscape:
+        lyricFontSizeLandscape ?? this.lyricFontSizeLandscape,
+    miniLyricFontSize: miniLyricFontSize ?? this.miniLyricFontSize,
+    appCornerRadius: appCornerRadius ?? this.appCornerRadius,
     carPadModeEnabled: carPadModeEnabled ?? this.carPadModeEnabled,
     carDisplayEnabled: carDisplayEnabled ?? this.carDisplayEnabled,
     carDisplaySize: carDisplaySize ?? this.carDisplaySize,
     autoPlayOnStartup: autoPlayOnStartup ?? this.autoPlayOnStartup,
+    proactiveNextTrackLoad:
+        proactiveNextTrackLoad ?? this.proactiveNextTrackLoad,
     skipStartupScreen: skipStartupScreen ?? this.skipStartupScreen,
-    checkForUpdatesOnStartup:
-        checkForUpdatesOnStartup ?? this.checkForUpdatesOnStartup,
-    navigationMode:
-        navigationMode ??
-        (useNativeNavigation != null
-            ? (useNativeNavigation
-                  ? AppNavigationMode.native
-                  : AppNavigationMode.floatingCapsule)
-            : this.navigationMode),
+    startupPage: startupPage ?? this.startupPage,
     networkAdapterMode: networkAdapterMode ?? this.networkAdapterMode,
     enabledSearchSources: enabledSearchSources ?? this.enabledSearchSources,
     defaultSearchSource: defaultSearchSource ?? this.defaultSearchSource,
     replaceQueueOnSearchPlay:
         replaceQueueOnSearchPlay ?? this.replaceQueueOnSearchPlay,
+    insertQueueOnSearchPlay:
+        insertQueueOnSearchPlay ?? this.insertQueueOnSearchPlay,
+    autoOpenPlayerSeconds: autoOpenPlayerSeconds ?? this.autoOpenPlayerSeconds,
+    focusCurrentSongSeconds:
+        focusCurrentSongSeconds ?? this.focusCurrentSongSeconds,
     discoverySourceOrder: discoverySourceOrder ?? this.discoverySourceOrder,
     platformButtonOnLeft: platformButtonOnLeft ?? this.platformButtonOnLeft,
     onlinePlaybackQuality: onlinePlaybackQuality ?? this.onlinePlaybackQuality,
     batchDownloadQuality: batchDownloadQuality ?? this.batchDownloadQuality,
     showMiniLyrics: showMiniLyrics ?? this.showMiniLyrics,
     grooveShiftEnabled: grooveShiftEnabled ?? this.grooveShiftEnabled,
+    searchVirtualKeyboard: searchVirtualKeyboard ?? this.searchVirtualKeyboard,
     allowMixWithOthers: allowMixWithOthers ?? this.allowMixWithOthers,
     bluetoothLyricEnabled: bluetoothLyricEnabled ?? this.bluetoothLyricEnabled,
     bluetoothFullLyricEnabled:
@@ -327,7 +389,7 @@ class AppSettings {
 
   static const AppSettings fallback = AppSettings(
     downloadDir: kDefaultDownloadDir,
-    localMusicDirs: [kDefaultDownloadDir],
+    localMusicDirs: [kDefaultLocalMusicDir],
     themeMode: ThemeMode.system,
     themeSeed: SeedPalette.defaultSeed,
     colorStyle: AppColorStyle.fallback,
@@ -335,13 +397,17 @@ class AppSettings {
     flowingLightEnabled: true,
     carPadModeEnabled: false,
     autoPlayOnStartup: false,
-    skipStartupScreen: false,
-    navigationMode: AppNavigationMode.floatingCapsule,
+    proactiveNextTrackLoad: false,
+    skipStartupScreen: true,
+    startupPage: AppStartupPage.discovery,
     networkAdapterMode: NetworkAdapterMode.system,
     enabledSearchSources: kDefaultEnabledSearchSources,
-    replaceQueueOnSearchPlay: true,
+    replaceQueueOnSearchPlay: false,
+    insertQueueOnSearchPlay: true,
+    autoOpenPlayerSeconds: 0,
+    focusCurrentSongSeconds: 0,
     discoverySourceOrder: kDefaultDiscoverySourceOrder,
-    onlinePlaybackQuality: OnlinePlaybackQuality.highest,
+    onlinePlaybackQuality: OnlinePlaybackQuality.high,
     batchDownloadQuality: OnlinePlaybackQuality.highest,
     showMiniLyrics: true,
     allowMixWithOthers: false,
@@ -367,30 +433,56 @@ class SettingsNotifier extends Notifier<AppSettings> {
     if (_prefs.containsKey(_kLegacyBaseUrlKey)) {
       unawaited(_prefs.remove(_kLegacyBaseUrlKey));
     }
-    final downloadDir =
-        _prefs.getString(_kDownloadDirKey) ?? kDefaultDownloadDir;
+    // 一次性迁移：
+    // 1. 「方形专辑封面」改为默认开启，清掉旧版本留下的关闭状态；
+    // 2. 歌词字体粗细/大小默认值从 200/28 改为 400/32，旧默认值一并升级
+    //    （用户自定义过的其它数值保持不变）。
+    if (!(_prefs.getBool(_kDefaultsV2MigratedKey) ?? false)) {
+      unawaited(_prefs.setBool(_kDefaultsV2MigratedKey, true));
+      if (_prefs.containsKey(_kSquareAlbumCoverEnabledKey)) {
+        unawaited(_prefs.remove(_kSquareAlbumCoverEnabledKey));
+      }
+      double? legacyNumber(String key) {
+        if (!_prefs.containsKey(key)) return null;
+        final value = _prefs.get(key);
+        return value is num ? value.toDouble() : null;
+      }
+
+      if (legacyNumber(_kLyricFontWeightKey) == 200.0) {
+        unawaited(_prefs.remove(_kLyricFontWeightKey));
+      }
+      if (legacyNumber(_kLyricFontSizeKey) == 28.0) {
+        unawaited(_prefs.remove(_kLyricFontSizeKey));
+      }
+      if (legacyNumber(_kLyricFontWeightLandscapeKey) == 200.0) {
+        unawaited(_prefs.remove(_kLyricFontWeightLandscapeKey));
+      }
+      if (legacyNumber(_kLyricFontSizeLandscapeKey) == 28.0) {
+        unawaited(_prefs.remove(_kLyricFontSizeLandscapeKey));
+      }
+    }
+    // 歌词字号/粗细从滑条改成五档选项后，默认档位统一为「标准」：
+    // 一次性清掉旧的滑条数值（含横屏），新选项从标准（32 号 / 400 粗）起步。
+    final resetLyricLevels =
+        !(_prefs.getBool(_kLyricLevelsMigratedKey) ?? false);
+    if (resetLyricLevels) {
+      unawaited(_prefs.setBool(_kLyricLevelsMigratedKey, true));
+      for (final key in const [
+        _kLyricFontWeightKey,
+        _kLyricFontSizeKey,
+        _kLyricFontWeightLandscapeKey,
+        _kLyricFontSizeLandscapeKey,
+        _kMiniLyricFontSizeKey,
+      ]) {
+        if (_prefs.containsKey(key)) unawaited(_prefs.remove(key));
+      }
+    }
+    // 下载位置与本地音乐扫描目录已取消自定义入口，固定为默认目录：
+    // 下载到 设备存储/Music/CyShineMusic，扫描 设备存储/Music（含下一级文件夹）。
+    const downloadDir = kDefaultDownloadDir;
     var enabledSearchSources = decodeEnabledSearchSources(
       _prefs.getStringList(_kEnabledSearchSourcesKey),
     );
-    // Add newly supported search platforms once so users can disable them later.
-    final addQishui = _prefs.getBool(_kQishuiSearchAddedKey) != true;
-    final addAppleMusic = _prefs.getBool(_kAppleMusicSearchAddedKey) != true;
-    if (addQishui || addAppleMusic) {
-      enabledSearchSources = Set.unmodifiable({
-        ...enabledSearchSources,
-        if (addQishui) MusicSource.qs,
-        if (addAppleMusic) MusicSource.am,
-      });
-      unawaited(
-        _prefs.setStringList(_kEnabledSearchSourcesKey, [
-          for (final source in enabledSearchSources) source.code,
-        ]),
-      );
-      if (addQishui) unawaited(_prefs.setBool(_kQishuiSearchAddedKey, true));
-      if (addAppleMusic) {
-        unawaited(_prefs.setBool(_kAppleMusicSearchAddedKey, true));
-      }
-    }
     final defaultSearchSource = MusicSource.fromCode(
       _prefs.getString(_kDefaultSearchSourceKey) ?? 'all',
     );
@@ -407,11 +499,7 @@ class SettingsNotifier extends Notifier<AppSettings> {
       downloadFileNameFormat: DownloadFileNameFormat.fromCode(
         _prefs.getString(_kDownloadFileNameFormatKey),
       ),
-      localMusicDirs: _normalizeLocalMusicDirs(
-        _prefs.getStringList(_kLocalMusicDirsKey) ??
-            [_prefs.getString(_kLocalMusicDirKey) ?? downloadDir],
-        fallback: downloadDir,
-      ),
+      localMusicDirs: const [kDefaultLocalMusicDir],
       useBuiltInSourceFilePicker:
           _prefs.getBool(_kUseBuiltInSourceFilePickerKey) ?? false,
       themeMode: _decodeThemeMode(_prefs.getString(_kThemeModeKey)),
@@ -431,37 +519,54 @@ class SettingsNotifier extends Notifier<AppSettings> {
       }),
       colorStyle: AppColorStyle.fromCode(_prefs.getString(_kColorStyleKey)),
       useDynamicColor: _prefs.getBool(_kUseDynamicColorKey) ?? false,
-      liquidGlassMode: LiquidGlassMode.fromCode(
-        _prefs.getString(_kLiquidGlassModeKey),
-      ),
-      playlistArtworkColorsEnabled:
-          _prefs.getBool(_kPlaylistArtworkColorsEnabledKey) ?? true,
       flowingLightEnabled: playerEffects.flowingLight,
-      lyricViewBlurDisabled:
-          _prefs.getBool(_kLyricViewBlurDisabledKey) ?? false,
       squareAlbumCoverEnabled:
-          _prefs.getBool(_kSquareAlbumCoverEnabledKey) ?? false,
+          _prefs.getBool(_kSquareAlbumCoverEnabledKey) ?? true,
+      lyricTranslationEnabled:
+          _prefs.getBool(_kLyricTranslationEnabledKey) ?? true,
       immersivePlayerEnabled: playerEffects.immersive,
-      lyricFontWeight: _validLyricFontWeight(_prefs.get(_kLyricFontWeightKey))
+      lyricFontWeight:
+          !resetLyricLevels &&
+              _validLyricFontWeight(_prefs.get(_kLyricFontWeightKey))
           ? normalizeLyricFontWeight(
               (_prefs.get(_kLyricFontWeightKey) as num).toDouble(),
             )
           : kLyricFontWeightDefault,
+      lyricFontWeightLandscape:
+          !resetLyricLevels &&
+              _validLyricFontWeight(_prefs.get(_kLyricFontWeightLandscapeKey))
+          ? (_prefs.get(_kLyricFontWeightLandscapeKey) as num).toDouble()
+          : null,
+      lyricFontSizeLandscape:
+          !resetLyricLevels &&
+              _validLyricFontSize(_prefs.get(_kLyricFontSizeLandscapeKey))
+          ? (_prefs.get(_kLyricFontSizeLandscapeKey) as num).toDouble()
+          : null,
       lyricFontSize: _validLyricFontSize(_prefs.get(_kLyricFontSizeKey))
           ? normalizeLyricFontSize(
               (_prefs.get(_kLyricFontSizeKey) as num).toDouble(),
             )
           : kLyricFontSizeDefault,
+      appCornerRadius: normalizeAppRectRadius(
+        (_prefs.get(_kAppCornerRadiusKey) as num?)?.toDouble() ??
+            kAppRectRadiusDefault,
+      ),
+      miniLyricFontSize:
+          _validMiniLyricFontSize(_prefs.get(_kMiniLyricFontSizeKey))
+          ? normalizeMiniLyricFontSize(
+              (_prefs.get(_kMiniLyricFontSizeKey) as num).toDouble(),
+            )
+          : kMiniLyricFontSizeDefault,
       carPadModeEnabled: _prefs.getBool(_kCarPadModeEnabledKey) ?? false,
       carDisplayEnabled: _prefs.getBool(_kCarDisplayEnabledKey) ?? false,
       carDisplaySize: _decodeCarDisplaySize(
         _prefs.getDouble(_kCarDisplaySizeKey),
       ),
       autoPlayOnStartup: _prefs.getBool(_kAutoPlayOnStartupKey) ?? false,
-      skipStartupScreen: _prefs.getBool(_kSkipStartupScreenKey) ?? false,
-      checkForUpdatesOnStartup:
-          _prefs.getBool(_kCheckForUpdatesOnStartupKey) ?? true,
-      navigationMode: _decodeNavigationMode(_prefs),
+      proactiveNextTrackLoad:
+          _prefs.getBool(_kProactiveNextTrackLoadKey) ?? false,
+      skipStartupScreen: _prefs.getBool(_kSkipStartupScreenKey) ?? true,
+      startupPage: AppStartupPage.fromCode(_prefs.getString(_kStartupPageKey)),
       networkAdapterMode: NetworkAdapterPreference.current,
       enabledSearchSources: enabledSearchSources,
       defaultSearchSource:
@@ -472,19 +577,27 @@ class SettingsNotifier extends Notifier<AppSettings> {
           ? defaultSearchSource
           : MusicSource.all,
       replaceQueueOnSearchPlay:
-          _prefs.getBool(_kReplaceQueueOnSearchPlayKey) ?? true,
+          _prefs.getBool(_kReplaceQueueOnSearchPlayKey) ?? false,
+      insertQueueOnSearchPlay:
+          _prefs.getBool(_kInsertQueueOnSearchPlayKey) ?? true,
+      autoOpenPlayerSeconds: (_prefs.getInt(_kAutoOpenPlayerSecondsKey) ?? 0)
+          .clamp(0, 60),
+      focusCurrentSongSeconds:
+          (_prefs.getInt(_kFocusCurrentSongSecondsKey) ?? 0).clamp(0, 60),
       discoverySourceOrder: decodeDiscoverySourceOrder(
         _prefs.getStringList(_kDiscoverySourceOrderKey),
       ),
       platformButtonOnLeft: _prefs.getBool(_kPlatformButtonOnLeftKey) ?? false,
       onlinePlaybackQuality: OnlinePlaybackQuality.fromCode(
         _prefs.getString(_kOnlinePlaybackQualityKey),
+        fallback: OnlinePlaybackQuality.high,
       ),
       batchDownloadQuality: OnlinePlaybackQuality.fromCode(
         _prefs.getString(_kBatchDownloadQualityKey),
       ),
       showMiniLyrics: _prefs.getBool(_kShowMiniLyricsKey) ?? true,
       grooveShiftEnabled: _prefs.getBool(_kGrooveShiftEnabledKey) ?? false,
+      searchVirtualKeyboard: _prefs.getBool(_kSearchVirtualKeyboardKey),
       allowMixWithOthers: readAllowMixWithOthersPreference(_prefs),
       bluetoothLyricEnabled:
           _prefs.getBool(_kBluetoothLyricEnabledKey) ?? false,
@@ -494,14 +607,6 @@ class SettingsNotifier extends Notifier<AppSettings> {
           _prefs.getBool(_kBluetoothLyricNoticeSeenKey) ?? false,
       debugMode: _prefs.getBool(_kDebugModeKey) ?? false,
     );
-  }
-
-  static AppNavigationMode _decodeNavigationMode(SharedPreferences prefs) {
-    final code = prefs.getString(_kNavigationModeKey);
-    if (code != null) return AppNavigationMode.fromCode(code);
-    return (prefs.getBool(_kUseNativeNavigationKey) ?? false)
-        ? AppNavigationMode.native
-        : AppNavigationMode.floatingCapsule;
   }
 
   Future<void> setDownloadDir(String value) async {
@@ -644,27 +749,17 @@ class SettingsNotifier extends Notifier<AppSettings> {
     state = state.copyWith(useDynamicColor: value);
   }
 
-  Future<void> setLiquidGlassMode(LiquidGlassMode mode) async {
-    await _prefs.setString(_kLiquidGlassModeKey, mode.code);
-    state = state.copyWith(liquidGlassMode: mode);
-  }
-
-  Future<void> setPlaylistArtworkColorsEnabled(bool value) async {
-    await _prefs.setBool(_kPlaylistArtworkColorsEnabledKey, value);
-    state = state.copyWith(playlistArtworkColorsEnabled: value);
-  }
-
   Future<void> setFlowingLightEnabled(bool value) =>
       _setPlayerEffects(flowingLight: value);
-
-  Future<void> setLyricViewBlurDisabled(bool value) async {
-    await _prefs.setBool(_kLyricViewBlurDisabledKey, value);
-    state = state.copyWith(lyricViewBlurDisabled: value);
-  }
 
   Future<void> setSquareAlbumCoverEnabled(bool value) async {
     await _prefs.setBool(_kSquareAlbumCoverEnabledKey, value);
     state = state.copyWith(squareAlbumCoverEnabled: value);
+  }
+
+  Future<void> setLyricTranslationEnabled(bool value) async {
+    await _prefs.setBool(_kLyricTranslationEnabledKey, value);
+    state = state.copyWith(lyricTranslationEnabled: value);
   }
 
   Future<void> setImmersivePlayerEnabled(bool value) =>
@@ -701,17 +796,51 @@ class SettingsNotifier extends Notifier<AppSettings> {
       value >= kLyricFontSizeMin &&
       value <= kLyricFontSizeMax;
 
+  static bool _validMiniLyricFontSize(Object? value) =>
+      value is num &&
+      value.isFinite &&
+      value >= kMiniLyricFontSizeMin &&
+      value <= kMiniLyricFontSizeMax;
+
+  Future<void> setMiniLyricFontSize(double value) async {
+    if (!_validMiniLyricFontSize(value)) {
+      throw ArgumentError('迷你歌词字号超出范围');
+    }
+    final next = normalizeMiniLyricFontSize(value);
+    if (state.miniLyricFontSize == next) return;
+    await _prefs.setDouble(_kMiniLyricFontSizeKey, next);
+    state = state.copyWith(miniLyricFontSize: next);
+  }
+
+  Future<void> setAppCornerRadius(double value) async {
+    final next = normalizeAppRectRadius(value);
+    if (state.appCornerRadius == next) return;
+    await _prefs.setDouble(_kAppCornerRadiusKey, next);
+    state = state.copyWith(appCornerRadius: next);
+  }
+
   Future<void> setLyricFontStyle({
     required double weight,
     required double size,
+    bool landscape = false,
   }) async {
     if (!_validLyricFontWeight(weight) || !_validLyricFontSize(size)) {
       throw ArgumentError('歌词字体粗细或大小超出范围');
     }
     final nextWeight = normalizeLyricFontWeight(weight);
     final nextSize = normalizeLyricFontSize(size);
-    if (state.lyricFontWeight == nextWeight &&
+    if (!landscape &&
+        state.lyricFontWeight == nextWeight &&
         state.lyricFontSize == nextSize) {
+      return;
+    }
+    if (landscape) {
+      state = state.copyWith(
+        lyricFontWeightLandscape: nextWeight,
+        lyricFontSizeLandscape: nextSize,
+      );
+      await _prefs.setDouble(_kLyricFontWeightLandscapeKey, nextWeight);
+      await _prefs.setDouble(_kLyricFontSizeLandscapeKey, nextSize);
       return;
     }
     state = state.copyWith(
@@ -746,29 +875,19 @@ class SettingsNotifier extends Notifier<AppSettings> {
     state = state.copyWith(autoPlayOnStartup: value);
   }
 
+  Future<void> setProactiveNextTrackLoad(bool value) async {
+    await _prefs.setBool(_kProactiveNextTrackLoadKey, value);
+    state = state.copyWith(proactiveNextTrackLoad: value);
+  }
+
   Future<void> setSkipStartupScreen(bool value) async {
     await _prefs.setBool(_kSkipStartupScreenKey, value);
     state = state.copyWith(skipStartupScreen: value);
   }
 
-  Future<void> setCheckForUpdatesOnStartup(bool value) async {
-    await _prefs.setBool(_kCheckForUpdatesOnStartupKey, value);
-    state = state.copyWith(checkForUpdatesOnStartup: value);
-  }
-
-  Future<void> setNavigationMode(AppNavigationMode mode) async {
-    await _prefs.setString(_kNavigationModeKey, mode.code);
-    await _prefs.setBool(
-      _kUseNativeNavigationKey,
-      mode == AppNavigationMode.native,
-    );
-    state = state.copyWith(navigationMode: mode);
-  }
-
-  Future<void> setUseNativeNavigation(bool value) async {
-    await setNavigationMode(
-      value ? AppNavigationMode.native : AppNavigationMode.floatingCapsule,
-    );
+  Future<void> setStartupPage(AppStartupPage page) async {
+    await _prefs.setString(_kStartupPageKey, page.code);
+    state = state.copyWith(startupPage: page);
   }
 
   /// Exports user-facing application settings as a versioned, portable map.
@@ -789,27 +908,26 @@ class SettingsNotifier extends Notifier<AppSettings> {
       'themePalette': state.themePalette,
       'colorStyle': state.colorStyle.code,
       'useDynamicColor': state.useDynamicColor,
-      'liquidGlassMode': state.liquidGlassMode.code,
-      'playlistArtworkColorsEnabled': state.playlistArtworkColorsEnabled,
       'flowingLightEnabled': state.flowingLightEnabled,
-      'lyricViewBlurDisabled': state.lyricViewBlurDisabled,
       'squareAlbumCoverEnabled': state.squareAlbumCoverEnabled,
       'immersivePlayerEnabled': state.immersivePlayerEnabled,
       'lyricFontWeight': state.lyricFontWeight,
       'lyricFontSize': state.lyricFontSize,
+      'miniLyricFontSize': state.miniLyricFontSize,
+      'appCornerRadius': state.appCornerRadius,
       'carPadModeEnabled': state.carPadModeEnabled,
       'carDisplayEnabled': state.carDisplayEnabled,
       'carDisplaySize': state.carDisplaySize,
       'autoPlayOnStartup': state.autoPlayOnStartup,
+      'proactiveNextTrackLoad': state.proactiveNextTrackLoad,
       'skipStartupScreen': state.skipStartupScreen,
-      'checkForUpdatesOnStartup': state.checkForUpdatesOnStartup,
-      'navigationMode': state.navigationMode.code,
       'networkAdapterMode': state.networkAdapterMode.code,
       'enabledSearchSources': [
         for (final source in state.enabledSearchSources) source.code,
       ],
       'defaultSearchSource': state.defaultSearchSource.code,
       'replaceQueueOnSearchPlay': state.replaceQueueOnSearchPlay,
+      'insertQueueOnSearchPlay': state.insertQueueOnSearchPlay,
       'discoverySourceOrder': [
         for (final source in state.discoverySourceOrder) source.code,
       ],
@@ -818,6 +936,8 @@ class SettingsNotifier extends Notifier<AppSettings> {
       'batchDownloadQuality': state.batchDownloadQuality.code,
       'showMiniLyrics': state.showMiniLyrics,
       'grooveShiftEnabled': state.grooveShiftEnabled,
+      if (state.searchVirtualKeyboard != null)
+        'searchVirtualKeyboard': state.searchVirtualKeyboard,
       'allowMixWithOthers': state.allowMixWithOthers,
       'bluetoothLyricEnabled': state.bluetoothLyricEnabled,
       'bluetoothFullLyricEnabled': state.bluetoothFullLyricEnabled,
@@ -851,14 +971,6 @@ class SettingsNotifier extends Notifier<AppSettings> {
     final defaultSearchSource = json.containsKey('defaultSearchSource')
         ? _backupMusicSource(json['defaultSearchSource'], 'defaultSearchSource')
         : current.defaultSearchSource;
-    // Older backups stored an Apple Music default outside the enabled list.
-    if (defaultSearchSource == MusicSource.am &&
-        !enabledSearchSources.contains(MusicSource.am)) {
-      enabledSearchSources = Set.unmodifiable({
-        ...enabledSearchSources,
-        MusicSource.am,
-      });
-    }
     if (!_canStoreDefaultSearchSource(
       defaultSearchSource,
       enabledSearchSources,
@@ -907,18 +1019,7 @@ class SettingsNotifier extends Notifier<AppSettings> {
         'useDynamicColor',
         current.useDynamicColor,
       ),
-      liquidGlassMode: _backupLiquidGlassMode(json, current.liquidGlassMode),
-      playlistArtworkColorsEnabled: _backupBool(
-        json,
-        'playlistArtworkColorsEnabled',
-        current.playlistArtworkColorsEnabled,
-      ),
       flowingLightEnabled: playerEffects.flowingLight,
-      lyricViewBlurDisabled: _backupBool(
-        json,
-        'lyricViewBlurDisabled',
-        current.lyricViewBlurDisabled,
-      ),
       squareAlbumCoverEnabled: _backupBool(
         json,
         'squareAlbumCoverEnabled',
@@ -927,6 +1028,11 @@ class SettingsNotifier extends Notifier<AppSettings> {
       immersivePlayerEnabled: playerEffects.immersive,
       lyricFontWeight: _backupLyricFontWeight(json, current.lyricFontWeight),
       lyricFontSize: _backupLyricFontSize(json, current.lyricFontSize),
+      miniLyricFontSize: _backupMiniLyricFontSize(
+        json,
+        current.miniLyricFontSize,
+      ),
+      appCornerRadius: _backupAppCornerRadius(json, current.appCornerRadius),
       carPadModeEnabled: _backupBool(
         json,
         'carPadModeEnabled',
@@ -943,17 +1049,16 @@ class SettingsNotifier extends Notifier<AppSettings> {
         'autoPlayOnStartup',
         current.autoPlayOnStartup,
       ),
+      proactiveNextTrackLoad: _backupBool(
+        json,
+        'proactiveNextTrackLoad',
+        current.proactiveNextTrackLoad,
+      ),
       skipStartupScreen: _backupBool(
         json,
         'skipStartupScreen',
         current.skipStartupScreen,
       ),
-      checkForUpdatesOnStartup: _backupBool(
-        json,
-        'checkForUpdatesOnStartup',
-        current.checkForUpdatesOnStartup,
-      ),
-      navigationMode: _backupNavigationMode(json, current.navigationMode),
       networkAdapterMode: _backupNetworkAdapterMode(
         json,
         current.networkAdapterMode,
@@ -964,6 +1069,11 @@ class SettingsNotifier extends Notifier<AppSettings> {
         json,
         'replaceQueueOnSearchPlay',
         current.replaceQueueOnSearchPlay,
+      ),
+      insertQueueOnSearchPlay: _backupBool(
+        json,
+        'insertQueueOnSearchPlay',
+        current.insertQueueOnSearchPlay,
       ),
       discoverySourceOrder: discoverySourceOrder,
       platformButtonOnLeft: _backupBool(
@@ -991,6 +1101,13 @@ class SettingsNotifier extends Notifier<AppSettings> {
         'grooveShiftEnabled',
         current.grooveShiftEnabled,
       ),
+      searchVirtualKeyboard: json.containsKey('searchVirtualKeyboard')
+          ? _backupBool(
+              json,
+              'searchVirtualKeyboard',
+              current.searchVirtualKeyboard ?? false,
+            )
+          : current.searchVirtualKeyboard,
       allowMixWithOthers: _backupBool(
         json,
         'allowMixWithOthers',
@@ -1037,13 +1154,7 @@ class SettingsNotifier extends Notifier<AppSettings> {
       ),
       _prefs.setString(_kColorStyleKey, next.colorStyle.code),
       _prefs.setBool(_kUseDynamicColorKey, next.useDynamicColor),
-      _prefs.setString(_kLiquidGlassModeKey, next.liquidGlassMode.code),
-      _prefs.setBool(
-        _kPlaylistArtworkColorsEnabledKey,
-        next.playlistArtworkColorsEnabled,
-      ),
       _prefs.setBool(_kFlowingLightEnabledKey, next.flowingLightEnabled),
-      _prefs.setBool(_kLyricViewBlurDisabledKey, next.lyricViewBlurDisabled),
       _prefs.setBool(_kImmersivePlayerEnabledKey, next.immersivePlayerEnabled),
       _prefs.setBool(
         _kSquareAlbumCoverEnabledKey,
@@ -1051,17 +1162,24 @@ class SettingsNotifier extends Notifier<AppSettings> {
       ),
       _prefs.setDouble(_kLyricFontWeightKey, next.lyricFontWeight),
       _prefs.setDouble(_kLyricFontSizeKey, next.lyricFontSize),
+      _prefs.setDouble(_kMiniLyricFontSizeKey, next.miniLyricFontSize),
+      _prefs.setDouble(_kAppCornerRadiusKey, next.appCornerRadius),
+      if (next.lyricFontWeightLandscape != null)
+        _prefs.setDouble(
+          _kLyricFontWeightLandscapeKey,
+          next.lyricFontWeightLandscape!,
+        ),
+      if (next.lyricFontSizeLandscape != null)
+        _prefs.setDouble(
+          _kLyricFontSizeLandscapeKey,
+          next.lyricFontSizeLandscape!,
+        ),
       _prefs.setBool(_kCarPadModeEnabledKey, next.carPadModeEnabled),
       _prefs.setBool(_kCarDisplayEnabledKey, next.carDisplayEnabled),
       _prefs.setDouble(_kCarDisplaySizeKey, next.carDisplaySize),
       _prefs.setBool(_kAutoPlayOnStartupKey, next.autoPlayOnStartup),
+      _prefs.setBool(_kProactiveNextTrackLoadKey, next.proactiveNextTrackLoad),
       _prefs.setBool(_kSkipStartupScreenKey, next.skipStartupScreen),
-      _prefs.setBool(
-        _kCheckForUpdatesOnStartupKey,
-        next.checkForUpdatesOnStartup,
-      ),
-      _prefs.setString(_kNavigationModeKey, next.navigationMode.code),
-      _prefs.setBool(_kUseNativeNavigationKey, next.useNativeNavigation),
       _prefs.setString(_kNetworkAdapterModeKey, next.networkAdapterMode.code),
       _prefs.setStringList(_kEnabledSearchSourcesKey, [
         for (final source in next.enabledSearchSources) source.code,
@@ -1070,6 +1188,10 @@ class SettingsNotifier extends Notifier<AppSettings> {
       _prefs.setBool(
         _kReplaceQueueOnSearchPlayKey,
         next.replaceQueueOnSearchPlay,
+      ),
+      _prefs.setBool(
+        _kInsertQueueOnSearchPlayKey,
+        next.insertQueueOnSearchPlay,
       ),
       _prefs.setStringList(_kDiscoverySourceOrderKey, [
         for (final source in next.discoverySourceOrder) source.code,
@@ -1085,6 +1207,8 @@ class SettingsNotifier extends Notifier<AppSettings> {
       ),
       _prefs.setBool(_kShowMiniLyricsKey, next.showMiniLyrics),
       _prefs.setBool(_kGrooveShiftEnabledKey, next.grooveShiftEnabled),
+      if (next.searchVirtualKeyboard case final virtualKeyboard?)
+        _prefs.setBool(_kSearchVirtualKeyboardKey, virtualKeyboard),
       _prefs.setBool(_kAllowMixWithOthersKey, next.allowMixWithOthers),
       _prefs.setBool(_kBluetoothLyricEnabledKey, next.bluetoothLyricEnabled),
       _prefs.setBool(
@@ -1233,19 +1357,6 @@ class SettingsNotifier extends Notifier<AppSettings> {
     return AppColorStyle.fromCode(value);
   }
 
-  static LiquidGlassMode _backupLiquidGlassMode(
-    Map<String, dynamic> json,
-    LiquidGlassMode current,
-  ) {
-    if (!json.containsKey('liquidGlassMode')) return current;
-    final value = json['liquidGlassMode'];
-    if (value is! String ||
-        !LiquidGlassMode.values.any((mode) => mode.code == value)) {
-      throw const FormatException('配置字段 liquidGlassMode 无效');
-    }
-    return LiquidGlassMode.fromCode(value);
-  }
-
   static double _backupNumber(
     Map<String, dynamic> json,
     String key,
@@ -1281,6 +1392,25 @@ class SettingsNotifier extends Notifier<AppSettings> {
     return normalizeLyricFontSize(value);
   }
 
+  static double _backupAppCornerRadius(
+    Map<String, dynamic> json,
+    double current,
+  ) {
+    final value = _backupNumber(json, 'appCornerRadius', current);
+    return normalizeAppRectRadius(value);
+  }
+
+  static double _backupMiniLyricFontSize(
+    Map<String, dynamic> json,
+    double current,
+  ) {
+    final value = _backupNumber(json, 'miniLyricFontSize', current);
+    if (!_validMiniLyricFontSize(value)) {
+      throw const FormatException('配置字段 miniLyricFontSize 无效');
+    }
+    return normalizeMiniLyricFontSize(value);
+  }
+
   static double _backupCarDisplaySize(
     Map<String, dynamic> json,
     double current,
@@ -1290,23 +1420,6 @@ class SettingsNotifier extends Notifier<AppSettings> {
       throw const FormatException('配置字段 carDisplaySize 无效');
     }
     return value;
-  }
-
-  static AppNavigationMode _backupNavigationMode(
-    Map<String, dynamic> json,
-    AppNavigationMode current,
-  ) {
-    if (!json.containsKey('navigationMode')) return current;
-    final value = json['navigationMode'];
-    if (value is! String ||
-        !{
-          ...AppNavigationMode.values.map((mode) => mode.code),
-          'single_capsule',
-          'dual_capsule',
-        }.contains(value)) {
-      throw const FormatException('配置字段 navigationMode 无效');
-    }
-    return AppNavigationMode.fromCode(value);
   }
 
   static NetworkAdapterMode _backupNetworkAdapterMode(
@@ -1342,10 +1455,7 @@ class SettingsNotifier extends Notifier<AppSettings> {
     'themePalette': state.themePalette,
     'colorStyle': state.colorStyle.code,
     'useDynamicColor': state.useDynamicColor,
-    'liquidGlassMode': state.liquidGlassMode.code,
-    'playlistArtworkColorsEnabled': state.playlistArtworkColorsEnabled,
     'flowingLightEnabled': state.flowingLightEnabled,
-    'lyricViewBlurDisabled': state.lyricViewBlurDisabled,
     'squareAlbumCoverEnabled': state.squareAlbumCoverEnabled,
     'immersivePlayerEnabled': state.immersivePlayerEnabled,
     'lyricFontWeight': state.lyricFontWeight,
@@ -1392,11 +1502,6 @@ class SettingsNotifier extends Notifier<AppSettings> {
       throw const FormatException('云端流光设置无效');
     }
 
-    final rawLyricBlurDisabled = json['lyricViewBlurDisabled'];
-    if (json.containsKey('lyricViewBlurDisabled') &&
-        rawLyricBlurDisabled is! bool) {
-      throw const FormatException('云端歌词视图模糊设置无效');
-    }
     final playerEffects = state._resolvePlayerEffects(
       flowingLight: syncedFlowingLight,
       immersive: json.containsKey('immersivePlayerEnabled')
@@ -1413,15 +1518,6 @@ class SettingsNotifier extends Notifier<AppSettings> {
       throw const FormatException('云端专辑封面设置无效');
     }
 
-    final rawGlass = json['liquidGlassMode'];
-    if (rawGlass != null &&
-        (rawGlass is! String ||
-            !LiquidGlassMode.values.any((mode) => mode.code == rawGlass))) {
-      throw const FormatException('云端液态玻璃设置无效');
-    }
-    final syncedGlass = rawGlass == null
-        ? state.liquidGlassMode
-        : LiquidGlassMode.fromCode(rawGlass as String);
     final rawPalette = json['themePalette'];
     if (rawPalette != null &&
         (rawPalette is! List ||
@@ -1454,24 +1550,13 @@ class SettingsNotifier extends Notifier<AppSettings> {
     final syncedLyricSize = rawLyricSize == null
         ? null
         : normalizeLyricFontSize((rawLyricSize as num).toDouble());
-    final rawPlaylistColors = json['playlistArtworkColorsEnabled'];
-    if (json.containsKey('playlistArtworkColorsEnabled') &&
-        rawPlaylistColors is! bool) {
-      throw const FormatException('云端歌单动态配色设置无效');
-    }
-    final syncedPlaylistColors =
-        rawPlaylistColors as bool? ?? state.playlistArtworkColorsEnabled;
-
     final next = state.copyWith(
       themeMode: _decodeThemeMode(rawMode),
       themeSeed: Color(rawSeed),
       themePalette: syncedPalette,
       colorStyle: syncedStyle,
       useDynamicColor: rawDynamic,
-      liquidGlassMode: syncedGlass,
-      playlistArtworkColorsEnabled: syncedPlaylistColors,
       flowingLightEnabled: playerEffects.flowingLight,
-      lyricViewBlurDisabled: rawLyricBlurDisabled as bool?,
       squareAlbumCoverEnabled: rawSquareCover as bool?,
       immersivePlayerEnabled: playerEffects.immersive,
       lyricFontWeight: syncedLyricWeight,
@@ -1497,9 +1582,6 @@ class SettingsNotifier extends Notifier<AppSettings> {
           next.immersivePlayerEnabled,
         ),
     ]);
-    if (rawLyricBlurDisabled != null) {
-      await _prefs.setBool(_kLyricViewBlurDisabledKey, rawLyricBlurDisabled);
-    }
     if (rawSquareCover != null) {
       await _prefs.setBool(_kSquareAlbumCoverEnabledKey, rawSquareCover);
     }
@@ -1510,11 +1592,6 @@ class SettingsNotifier extends Notifier<AppSettings> {
       await _prefs.setDouble(_kLyricFontSizeKey, syncedLyricSize);
     }
     await _prefs.setBool(_kUseDynamicColorKey, rawDynamic);
-    await _prefs.setString(_kLiquidGlassModeKey, syncedGlass.code);
-    await _prefs.setBool(
-      _kPlaylistArtworkColorsEnabledKey,
-      syncedPlaylistColors,
-    );
     state = next;
   }
 
@@ -1576,7 +1653,32 @@ class SettingsNotifier extends Notifier<AppSettings> {
 
   Future<void> setReplaceQueueOnSearchPlay(bool value) async {
     await _prefs.setBool(_kReplaceQueueOnSearchPlayKey, value);
-    state = state.copyWith(replaceQueueOnSearchPlay: value);
+    if (value) await _prefs.setBool(_kInsertQueueOnSearchPlayKey, false);
+    state = state.copyWith(
+      replaceQueueOnSearchPlay: value,
+      insertQueueOnSearchPlay: value ? false : null,
+    );
+  }
+
+  Future<void> setInsertQueueOnSearchPlay(bool value) async {
+    await _prefs.setBool(_kInsertQueueOnSearchPlayKey, value);
+    if (value) await _prefs.setBool(_kReplaceQueueOnSearchPlayKey, false);
+    state = state.copyWith(
+      insertQueueOnSearchPlay: value,
+      replaceQueueOnSearchPlay: value ? false : null,
+    );
+  }
+
+  Future<void> setAutoOpenPlayerSeconds(int seconds) async {
+    final value = seconds.clamp(0, 60);
+    await _prefs.setInt(_kAutoOpenPlayerSecondsKey, value);
+    state = state.copyWith(autoOpenPlayerSeconds: value);
+  }
+
+  Future<void> setFocusCurrentSongSeconds(int seconds) async {
+    final value = seconds.clamp(0, 60);
+    await _prefs.setInt(_kFocusCurrentSongSecondsKey, value);
+    state = state.copyWith(focusCurrentSongSeconds: value);
   }
 
   Future<void> setPlatformButtonOnLeft(bool value) async {
@@ -1597,6 +1699,11 @@ class SettingsNotifier extends Notifier<AppSettings> {
   Future<void> setShowMiniLyrics(bool value) async {
     await _prefs.setBool(_kShowMiniLyricsKey, value);
     state = state.copyWith(showMiniLyrics: value);
+  }
+
+  Future<void> setSearchVirtualKeyboard(bool value) async {
+    await _prefs.setBool(_kSearchVirtualKeyboardKey, value);
+    state = state.copyWith(searchVirtualKeyboard: value);
   }
 
   Future<void> setGrooveShiftEnabled(bool value) async {
@@ -1688,7 +1795,6 @@ const List<MusicSource> kDefaultDiscoverySourceOrder = <MusicSource>[
   MusicSource.kw,
   MusicSource.kg,
   MusicSource.mg,
-  MusicSource.qs,
 ];
 
 List<MusicSource> decodeDiscoverySourceOrder(List<String>? codes) {
@@ -1712,6 +1818,7 @@ List<MusicSource> normalizeDiscoverySourceOrder(Iterable<MusicSource> sources) {
   return List<MusicSource>.unmodifiable(order);
 }
 
+/// 搜索可用平台：搜索源管理已移除，所有平台都可直接搜索。
 final effectiveSearchSourcesProvider = Provider<Set<MusicSource>>((ref) {
-  return ref.watch(settingsProvider.select((s) => s.enabledSearchSources));
+  return kManageableSearchSources.toSet();
 });

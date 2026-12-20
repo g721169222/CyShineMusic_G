@@ -2,7 +2,6 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
-import '../../../core/models/enums.dart';
 import '../../../core/models/music_info.dart';
 import '../../../core/services/app_logger.dart';
 import '../../../core/ui/cover_image_source.dart';
@@ -10,10 +9,13 @@ import '../../../core/ui/cover_placeholder.dart';
 import '../../../theme/app_motion.dart';
 import '../../../theme/app_theme.dart';
 import '../../downloads/download_progress.dart';
-import '../../songs/widgets/song_actions_menu.dart';
+import '../../songs/widgets/song_row_actions.dart';
+import '../../../core/ui/app_corner.dart';
 
-const double _resultCoverSize = 44;
-const double _resultRowMinHeight = 62;
+/// 全应用统一的歌曲行尺寸：封面 44dp（纯圆形）、行高 62dp。
+/// 搜索、列表、歌单/榜单/艺人/专辑详情共用同一套，禁止各页各写一份。
+const double kSongRowCoverSize = 44;
+const double kSongRowMinHeight = 62;
 
 class SearchResultTile extends StatelessWidget {
   const SearchResultTile({
@@ -29,6 +31,8 @@ class SearchResultTile extends StatelessWidget {
     this.batchMode = false,
     this.selected = false,
     this.onToggleSelected,
+    this.reverseActions = false,
+    this.onPlayAction,
   });
 
   final MusicInfo music;
@@ -42,6 +46,12 @@ class SearchResultTile extends StatelessWidget {
   final bool batchMode;
   final bool selected;
   final VoidCallback? onToggleSelected;
+
+  /// 横屏两列的右列：行尾按钮顺序与单列相反。
+  final bool reverseActions;
+
+  /// 行尾「播放」按钮的可用状态；为空时与整行点击一致。
+  final VoidCallback? onPlayAction;
 
   @override
   Widget build(BuildContext context) {
@@ -65,7 +75,7 @@ class SearchResultTile extends StatelessWidget {
     return AnimatedContainer(
       duration: AppMotion.short,
       curve: AppMotion.emphasized,
-      constraints: const BoxConstraints(minHeight: _resultRowMinHeight),
+      constraints: const BoxConstraints(minHeight: kSongRowMinHeight),
       color: backgroundColor,
       child: Material(
         color: Colors.transparent,
@@ -74,6 +84,8 @@ class SearchResultTile extends StatelessWidget {
           selected: batchMode && selected,
           hint: batchMode ? '轻触选择歌曲' : '轻触播放',
           child: InkWell(
+            // 整行不参与遥控焦点，行内只有圆形操作按钮可聚焦。
+            canRequestFocus: false,
             onTap: batchMode ? onToggleSelected : onPlay,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(4, 2, 2, 2),
@@ -108,7 +120,7 @@ class SearchResultTile extends StatelessWidget {
                         const SizedBox(height: 2),
                         Row(
                           children: [
-                            _SourceBadge(source: music.source),
+                            SourceBadge(label: music.source.label),
                             const SizedBox(width: 6),
                             Expanded(
                               child: Text(
@@ -170,11 +182,13 @@ class SearchResultTile extends StatelessWidget {
                           : (_) => onToggleSelected!(),
                     )
                   else
-                    SongActionsMenu.online(
-                      key: ValueKey('search-result-menu-${music.id}'),
+                    SongRowActionButtons.online(
+                      key: ValueKey('search-result-actions-${music.id}'),
+                      onPlay: onPlayAction ?? onPlay,
                       onDownload: onDownload,
                       onAddToPlaylist: onAddToPlaylist,
                       downloadTask: task,
+                      reverse: reverseActions,
                     ),
                 ],
               ),
@@ -208,11 +222,11 @@ class _Cover extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final placeholder = Container(
-      width: _resultCoverSize,
-      height: _resultCoverSize,
+      width: kSongRowCoverSize,
+      height: kSongRowCoverSize,
       decoration: BoxDecoration(
         color: scheme.appContainerHighest,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(kPillCornerRadius),
         border: Border.all(
           color: scheme.outlineVariant.withValues(alpha: 0.24),
         ),
@@ -226,21 +240,21 @@ class _Cover extends StatelessWidget {
     final imageUrl = _normalizedUrl;
     if (loading) {
       return ClipRRect(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(kPillCornerRadius),
         child: const SizedBox.square(
-          dimension: _resultCoverSize,
+          dimension: kSongRowCoverSize,
           child: CoverLoadingSkeleton(),
         ),
       );
     }
     if (imageUrl == null || imageUrl.isEmpty) return placeholder;
     return ClipRRect(
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(kPillCornerRadius),
       child: CachedNetworkImage(
         imageUrl: imageUrl,
         httpHeaders: _headers,
-        width: _resultCoverSize,
-        height: _resultCoverSize,
+        width: kSongRowCoverSize,
+        height: kSongRowCoverSize,
         memCacheWidth: 120,
         memCacheHeight: 120,
         fit: BoxFit.cover,
@@ -261,9 +275,11 @@ class _Cover extends StatelessWidget {
   }
 }
 
-class _SourceBadge extends StatelessWidget {
-  const _SourceBadge({required this.source});
-  final MusicSource source;
+/// 歌曲行 / 艺人行第二行左侧的平台徽标药丸（带底色）。
+/// 统一控件：最小 25×16、圆角胶囊、字号 8.75 / 600。
+class SourceBadge extends StatelessWidget {
+  const SourceBadge({super.key, required this.label});
+  final String label;
 
   @override
   Widget build(BuildContext context) {
@@ -273,11 +289,11 @@ class _SourceBadge extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
       decoration: BoxDecoration(
         color: scheme.secondaryContainer.withValues(alpha: 0.72),
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(kPillCornerRadius),
       ),
       alignment: Alignment.center,
       child: Text(
-        source.label,
+        label,
         textAlign: TextAlign.center,
         style: TextStyle(
           color: scheme.onSecondaryContainer,

@@ -180,35 +180,6 @@ void main() {
     expect(playerRemoteLoadTimeout, lessThanOrEqualTo(playerLoadTimeout));
   });
 
-  test(
-    'only the Apple Music loopback stream uses the short prebuffer',
-    () async {
-      final player = _PendingLoadBassPlayer();
-      final handler = PlayerAudioHandler(player: player);
-      addTearDown(handler.disposeHandler);
-      await handler.initializeEngine();
-
-      const apple = MediaItem(
-        id: 'apple',
-        title: 'Apple Music',
-        extras: {'source': 'Apple Music'},
-      );
-      const other = MediaItem(id: 'other', title: 'Other source');
-      final loopback = Uri.parse('http://127.0.0.1:12345/track.m4a');
-      for (final (item, uri) in [
-        (apple, loopback),
-        (other, loopback),
-        (apple, Uri.file('/music/track.m4a')),
-      ]) {
-        final loading = handler.load(item: item, sourceUri: uri);
-        player.pendingLoads.last.complete(const Duration(minutes: 4));
-        await loading;
-      }
-
-      expect(player.shortNetworkPrebuffers, [true, false, false]);
-    },
-  );
-
   test('a pending remote load times out at its bound and stops', () async {
     final player = _PendingLoadBassPlayer();
     final handler = PlayerAudioHandler(

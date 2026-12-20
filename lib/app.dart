@@ -16,20 +16,31 @@ import 'core/services/app_logger.dart';
 import 'core/services/permission_service.dart';
 import 'core/services/saf_storage.dart';
 import 'core/services/storage_location.dart';
+import 'core/device/device_profile.dart';
 import 'core/storage/settings_store.dart';
-import 'core/sync/webdav_sync_controller.dart';
+import 'core/models/enums.dart' show AppStartupPage;
+import 'core/ui/discovery_focus.dart'
+    show
+        capsuleDiscoverFocus,
+        capsuleSongsFocus,
+        discoveryFirstLeaderboardRequested,
+        requestFocusUntilFocused;
+import 'core/ui/app_corner.dart';
+import 'core/ui/app_scrollbar.dart';
 import 'core/ui/app_toast.dart';
 import 'core/ui/widgets/prism_environment.dart';
 import 'core/ui/car_display_layout.dart';
+import 'features/discovery/current_playlist_completion_loader.dart';
 import 'features/downloads/download_history_store.dart';
 import 'core/music_sources/music_source_controller.dart';
-import 'features/music_sources/music_source_update_prompt.dart';
 import 'features/player/player_controller.dart';
 import 'features/playlists/playlist_store.dart';
 import 'features/player/music_home_widget_service.dart';
 import 'features/songs/local_song_scan_cache.dart';
+import 'features/shell/shell_route_utils.dart'
+    show normalizedPlayerReturnLocation;
 import 'features/startup/startup_gate.dart';
-import 'features/update/app_update_prompt.dart';
+import 'core/ui/app_focus_scope.dart';
 import 'router.dart';
 import 'theme/app_motion.dart';
 import 'theme/app_theme.dart';
@@ -54,11 +65,12 @@ class _CyShineMusicAppState extends ConsumerState<CyShineMusicApp>
   bool _handlingExternalAudio = false;
   bool _externalAudioRequested = false;
   bool _openedExternalAudio = false;
-  bool _sourceUpdatePromptsReady = false;
   MusicHomeWidgetService? _homeWidgetService;
 
   @override
   void initState() {
+    // 设备类型识别：电视判定影响遥控器焦点能力，异步返回后触发重建。
+    unawaited(_probeDeviceKind());
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _corePaletteFuture = DynamicColorPlugin.getCorePalette();
@@ -78,11 +90,9 @@ class _CyShineMusicAppState extends ConsumerState<CyShineMusicApp>
       if (!mounted) return;
       ref.read(downloadHistoryProvider);
       ref.read(musicSourceControllerProvider);
-      unawaited(
-        ref.read(musicSourceControllerProvider.notifier).checkAllForUpdates(),
-      );
-      ref.read(webDavSyncControllerProvider);
       ref.read(playerControllerProvider.notifier);
+      // 当前歌单播完一整首就补齐成全量，挂在应用层保证任何页面都能触发。
+      ref.read(currentPlaylistCompletionLoaderProvider);
       if (Platform.isAndroid) ref.read(musicHomeWidgetSyncProvider);
       unawaited(_initializeLocalLibrary());
     });
@@ -138,25 +148,56 @@ class _CyShineMusicAppState extends ConsumerState<CyShineMusicApp>
       unawaited(ref.read(localSongScanCacheProvider).flush());
     }
     if (state != AppLifecycleState.resumed || !mounted) return;
-    unawaited(ref.read(webDavSyncControllerProvider.notifier).onAppResumed());
   }
 
   Future<void> _onStartupReady() async {
-    try {
-      _externalAudioReady = true;
-      await _openPendingExternalAudio();
-      await _openWidgetPlayer();
-      if (!mounted || _openedExternalAudio) return;
-      final canCheckForUpdate = await _checkPermission();
-      if (!canCheckForUpdate) return;
-      if (!mounted || !ref.read(settingsProvider).checkForUpdatesOnStartup) {
-        return;
-      }
-      final context = rootNavigatorKey.currentContext;
-      if (context == null || !context.mounted) return;
-      await checkForAppUpdate(context, ref);
-    } finally {
-      if (mounted) setState(() => _sourceUpdatePromptsReady = true);
+    _externalAudioReady = true;
+    _applyStartupPageFocus();
+    await _openPendingExternalAudio();
+    await _openWidgetPlayer();
+    if (!mounted || _openedExternalAudio) return;
+    if (!await _checkPermission()) return;
+  }
+
+  /// 电视启动页选择：按设置的「启动后显示」把路由切到对应页面，
+  /// 并把首次焦点固定到导航条上对应的页面按钮：
+  /// - 推荐：导航条「推荐」按钮；
+  /// - 列表：导航条「列表」按钮；
+  /// - 播放：焦点落到「播放/暂停」按钮（由 AppShell 进入播放页时处理）。
+  void _applyStartupPageFocus() {
+    final page = ref.read(settingsProvider).startupPage;
+    final isTv =
+        resolveDeviceKind(context, ref.read(nativeDeviceKindProvider)) ==
+        DeviceKind.tv;
+    switch (page) {
+      case AppStartupPage.discovery:
+        discoveryFirstLeaderboardRequested = false;
+        if (isTv) {
+          requestFocusUntilFocused(
+            capsuleDiscoverFocus,
+            maxTries: 80,
+            interval: const Duration(milliseconds: 150),
+          );
+        }
+      case AppStartupPage.songs:
+        if (appRouter.routeInformationProvider.value.uri.path != '/songs') {
+          appRouter.go('/songs');
+        }
+        if (isTv) {
+          requestFocusUntilFocused(
+            capsuleSongsFocus,
+            maxTries: 80,
+            interval: const Duration(milliseconds: 150),
+          );
+        }
+      case AppStartupPage.player:
+        final uri = appRouter.routeInformationProvider.value.uri;
+        if (uri.path != '/player') {
+          appRouter.go(
+            '/player',
+            extra: normalizedPlayerReturnLocation(uri.toString(), '/songs'),
+          );
+        }
     }
   }
 
@@ -259,7 +300,7 @@ class _CyShineMusicAppState extends ConsumerState<CyShineMusicApp>
     if (root == null || !root.mounted) return false;
     showAppToast(
       root,
-      ok ? '已允许读取本地音乐' : '未授权，可在「设置→权限、下载与目录」中开启音乐和音频权限',
+      ok ? '已允许读取本地音乐' : '未授权，可在「设置→权限与下载」的「本地音乐读取权限」中开启',
       type: ok ? AppToastType.success : AppToastType.warning,
     );
     // Let the user return to the library after handling the permission prompt.
@@ -275,7 +316,7 @@ class _CyShineMusicAppState extends ConsumerState<CyShineMusicApp>
             title: const Text('读取本地音乐'),
             content: const Text(
               '允许读取设备上的音乐和音频，在选定文件夹中查找歌曲及封面。\n\n'
-              '暂不授权也可以继续使用，之后可在「设置→权限、下载与目录」中开启。',
+              '暂不授权也可以继续使用，之后可在「设置→权限与下载」中开启。',
             ),
             actions: [
               TextButton(
@@ -329,6 +370,8 @@ class _CyShineMusicAppState extends ConsumerState<CyShineMusicApp>
               }
             });
 
+            // 统一圆角：全局生效，任何页面的圆角矩形都用同一个半径。
+            applyAppRectRadius(settings.appCornerRadius);
             final useDynamicScheme =
                 settings.useDynamicColor &&
                 lightScheme != null &&
@@ -340,6 +383,7 @@ class _CyShineMusicAppState extends ConsumerState<CyShineMusicApp>
                 settings.colorStyle,
               ),
               style: settings.colorStyle,
+              cornerRadius: settings.appCornerRadius,
             );
             final darkTheme = AppTheme.fromScheme(
               AppTheme.schemeFor(
@@ -348,6 +392,7 @@ class _CyShineMusicAppState extends ConsumerState<CyShineMusicApp>
                 settings.colorStyle,
               ),
               style: settings.colorStyle,
+              cornerRadius: settings.appCornerRadius,
             );
             final isDark = switch (themeMode) {
               ThemeMode.light => false,
@@ -378,7 +423,9 @@ class _CyShineMusicAppState extends ConsumerState<CyShineMusicApp>
             );
 
             return MaterialApp.router(
-              title: '栖弦',
+              title: '栖弦·G',
+              // 全应用统一不显示滚动条。
+              scrollBehavior: const PrismNoScrollbarBehavior(),
               localizationsDelegates: const [PrismChineseStrings.delegate],
               debugShowCheckedModeBanner: false,
               themeAnimationDuration: Duration.zero,
@@ -390,33 +437,61 @@ class _CyShineMusicAppState extends ConsumerState<CyShineMusicApp>
               builder: (context, child) {
                 // Route-specific regions (such as artwork headers) override
                 // this baseline only while they are visible in the layer tree.
-                return AnnotatedRegion<SystemUiOverlayStyle>(
-                  value: overlayStyle,
-                  child: CarDisplayViewport(
-                    enabled: settings.carDisplayEnabled,
-                    sizeFactor: settings.carDisplaySize,
-                    child: PrismEnvironment(
-                      mode: settings.liquidGlassMode,
-                      child: AppToastOverlay(
-                        child: MusicSourceUpdatePrompt(
-                          navigatorKey: rootNavigatorKey,
-                          ready: _sourceUpdatePromptsReady,
-                          child: StartupGate(
-                            skipStartupScreen: settings.skipStartupScreen,
-                            onReady: _onStartupReady,
-                            child: child ?? const SizedBox.shrink(),
+                // 设备类型下发：遥控器焦点能力只在电视情景启用。
+                final deviceKind = resolveDeviceKind(
+                  context,
+                  ref.watch(nativeDeviceKindProvider),
+                );
+                // 电视系统的「动画缩放」常被设为 0，Flutter 会因此上报
+                // disableAnimations=true，导致全应用（歌词、转场、封面、
+                // 菜单等）的动画都被跳到终态。电视端统一关闭该标记，保证
+                // 软件内所有动画都完整显示；手机/平板仍尊重系统设置。
+                final inheritedMedia = MediaQuery.maybeOf(context);
+                final tvMedia =
+                    deviceKind == DeviceKind.tv &&
+                        inheritedMedia != null &&
+                        (inheritedMedia.disableAnimations ||
+                            inheritedMedia.accessibleNavigation)
+                    ? inheritedMedia.copyWith(
+                        disableAnimations: false,
+                        accessibleNavigation: false,
+                      )
+                    : inheritedMedia;
+                final scoped = DeviceKindScope(
+                  kind: deviceKind,
+                  child: AppFocusScope(
+                    child: AnnotatedRegion<SystemUiOverlayStyle>(
+                      value: overlayStyle,
+                      child: WideLayoutScope(
+                        child: PrismEnvironment(
+                          child: AppToastOverlay(
+                            child: StartupGate(
+                              skipStartupScreen: settings.skipStartupScreen,
+                              onReady: _onStartupReady,
+                              child: child ?? const SizedBox.shrink(),
+                            ),
                           ),
                         ),
                       ),
                     ),
                   ),
                 );
+                if (tvMedia == null || identical(tvMedia, inheritedMedia)) {
+                  return scoped;
+                }
+                return MediaQuery(data: tvMedia, child: scoped);
               },
             );
           },
         );
       },
     );
+  }
+
+  Future<void> _probeDeviceKind() async {
+    final kind = await probeNativeDeviceKind();
+    if (!mounted || kind == null) return;
+    ref.read(nativeDeviceKindProvider.notifier).state = kind;
   }
 
   void _logColorSchemeOnce(

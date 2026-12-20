@@ -135,6 +135,12 @@ class _FallbackResolver implements MusicUrlResolver {
   bool resolveCalled = false;
 
   @override
+  Future<void> warm({
+    required MusicInfo music,
+    required Quality quality,
+  }) async {}
+
+  @override
   Future<Quality> highestQualityFor(MusicInfo music) async => Quality.k128;
 
   @override

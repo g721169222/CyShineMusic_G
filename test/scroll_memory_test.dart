@@ -30,7 +30,7 @@ void main() {
     await _usePhoneViewport(tester);
     final router = await _pumpApp(
       tester,
-      initialLocation: '/settings/appearance',
+      initialLocation: '/settings/playback',
     );
 
     await tester.drag(find.byType(SettingsPage), const Offset(0, -260));
@@ -43,11 +43,11 @@ void main() {
     await _pumpUi(tester);
     expect(router.routeInformationProvider.value.uri.path, '/');
 
-    router.go('/settings/appearance');
+    router.go('/settings/playback');
     await _pumpUi(tester);
     expect(
       router.routeInformationProvider.value.uri.path,
-      '/settings/appearance',
+      '/settings/playback',
     );
     expect(
       _offsetOf(tester, find.byType(SettingsPage)),

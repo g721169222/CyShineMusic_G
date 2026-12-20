@@ -28,31 +28,25 @@ class PlaylistManagementMenu extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(playlistManagementMenuProvider);
-    final glass = prism.LiquidGlassScope.of(context);
     final scheme = Theme.of(context).colorScheme;
     return prism.TonalButtonTheme(
       size: prism.TonalButtonSize.section,
-      glass: glass,
       child: prism.PopupAnchor(
         targetBuilder: (open) => prism.IconButton(
           tooltip: '歌单管理操作',
           style: prism.ButtonStyle(
             shape: const CircleBorder(),
-            backgroundColor: glass
-                ? null
-                : WidgetStatePropertyAll(
-                    scheme.brightness == Brightness.light
-                        ? Colors.white
-                        : scheme.surfaceContainerHigh,
-                  ),
-            side: glass
-                ? null
-                : WidgetStatePropertyAll(
-                    BorderSide(
-                      color: scheme.outlineVariant.withValues(alpha: 0.55),
-                      width: 0.8,
-                    ),
-                  ),
+            backgroundColor: WidgetStatePropertyAll(
+              scheme.brightness == Brightness.light
+                  ? Colors.white
+                  : scheme.surfaceContainerHigh,
+            ),
+            side: WidgetStatePropertyAll(
+              BorderSide(
+                color: scheme.outlineVariant.withValues(alpha: 0.55),
+                width: 0.8,
+              ),
+            ),
             tapTargetSize: prism.TapTargetSize.padded,
           ),
           onPressed: state.owner == null ? null : open,

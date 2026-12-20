@@ -42,10 +42,7 @@ List<PlaylistCatalogCategory> playlistCatalogCategoriesFor(
   MusicSource.tx => _qqPlaylistCategories,
   MusicSource.wy => _neteasePlaylistCategories,
   MusicSource.mg => _miguPlaylistCategories,
-  MusicSource.qs => const [
-    PlaylistCatalogCategory(id: 'recommend', label: '推荐'),
-  ],
-  MusicSource.am || MusicSource.all => const <PlaylistCatalogCategory>[],
+  MusicSource.all => const <PlaylistCatalogCategory>[],
 };
 
 PlaylistCatalogCategory defaultPlaylistCatalogCategoryFor(MusicSource source) {

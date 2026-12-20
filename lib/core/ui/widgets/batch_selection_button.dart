@@ -18,7 +18,6 @@ class BatchSelectionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => prism.TonalButtonTheme(
     size: prism.TonalButtonSize.bar,
-    glass: prism.LiquidGlassScope.of(context),
     child: prism.ElasticPress(
       enabled: onPressed != null,
       child: prism.IconButton(

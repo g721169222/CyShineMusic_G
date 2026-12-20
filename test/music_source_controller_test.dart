@@ -36,7 +36,7 @@ void main() {
         ),
         runtimeCapabilities: {
           MusicSource.kw: [Quality.k128],
-          MusicSource.qs: [Quality.k320, Quality.flac],
+          MusicSource.mg: [Quality.k320, Quality.flac],
         },
       );
       addTearDown(harness.container.dispose);
@@ -45,7 +45,7 @@ void main() {
           .requireValue;
       expect(state.enabledIds, ['current', 'old']);
       expect(
-        state.records.firstWhere((r) => r.id == 'old').supports(MusicSource.qs),
+        state.records.firstWhere((r) => r.id == 'old').supports(MusicSource.mg),
         isTrue,
       );
       expect(

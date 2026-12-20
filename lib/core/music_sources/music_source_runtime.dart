@@ -14,7 +14,9 @@ import '../services/app_logger.dart';
 import 'music_source_models.dart';
 import 'music_source_updates.dart';
 
-const _musicSourceResolveTimeout = Duration(seconds: 2);
+// 脚本内部一次 HTTP 请求的超时上限默认为 15s；解析总超时必须覆盖它，
+// 否则电视盒子等慢设备（脚本执行 + 网络往返稍慢）会被 2s 误判为超时。
+const _musicSourceResolveTimeout = Duration(seconds: 20);
 
 class MusicSourceRuntimeException implements Exception {
   const MusicSourceRuntimeException(this.message);
@@ -116,7 +118,7 @@ class MusicSourceRuntime {
             'sourceKey': record.runtimeKey,
             'script': script,
           })
-          .timeout(const Duration(seconds: 12));
+          .timeout(const Duration(seconds: 25));
       if (result == null) {
         throw const MusicSourceRuntimeException('音源没有返回初始化信息');
       }
@@ -363,11 +365,9 @@ class MusicSourceRuntime {
 }
 
 final musicSourceRuntimeProvider = Provider<MusicSourceRuntime>((ref) {
-  final updates = ref.read(musicSourceUpdatesProvider.notifier);
-  final runtime = MusicSourceRuntime(
-    ref.watch(apiClientProvider),
-    onUpdate: updates.receive,
-  );
+  // 音源更新改为设置页里手动检查：常规运行时不再接收脚本主动推送的
+  // 更新提醒（updateAlert），只有手动检查的更新运行时才会收集通知。
+  final runtime = MusicSourceRuntime(ref.watch(apiClientProvider));
   ref.onDispose(() => unawaited(runtime.disposeRuntime()));
   return runtime;
 });

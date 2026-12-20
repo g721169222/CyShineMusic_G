@@ -9,17 +9,22 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
+import '../../../core/device/device_profile.dart';
 import '../../../core/services/tagger.dart';
+import '../../../core/ui/discovery_focus.dart';
+import '../../../core/ui/focusable_tap.dart';
 import '../../../core/ui/cover_image_source.dart';
+import '../../../core/ui/app_floating_dialog.dart';
 import '../../../core/ui/app_sheet.dart';
 import '../../../theme/app_motion.dart';
 import '../../downloads/download_history_store.dart';
 import '../player_controller.dart';
 import 'player_palette.dart';
+import '../../../core/ui/app_corner.dart';
 
 const _queueEntryHeight = 66.0;
 const _queueEntrySpacing = 6.0;
-const _queueEntryRadius = 18.0;
+double get _queueEntryRadius => appRectRadius;
 const _queueItemExtent = _queueEntryHeight + _queueEntrySpacing;
 const _queueListTopPadding = 12.0;
 
@@ -30,6 +35,7 @@ class PlaybackQueueButton extends StatelessWidget {
     required this.count,
     required this.enabled,
     required this.onPressed,
+    this.wide = false,
   });
 
   final int count;
@@ -37,15 +43,25 @@ class PlaybackQueueButton extends StatelessWidget {
   final bool enabled;
   final VoidCallback onPressed;
 
+  /// 横屏：控件与其它按键同为 54，图标恢复原尺寸 27 与角标偏移。
+  final bool wide;
+
   @override
   Widget build(BuildContext context) {
-    final color = enabled
+    final color = wide
         ? (this.color ?? playerInk(context))
-        : playerMuted(context);
+        : (enabled ? (this.color ?? playerInk(context)) : playerMuted(context));
     return IconButton(
       tooltip: count > 0 ? '播放列表，共 $count 首' : '播放列表',
       onPressed: enabled ? onPressed : null,
-      style: IconButton.styleFrom(fixedSize: const Size.square(48)),
+      style: wide
+          ? IconButton.styleFrom(
+              fixedSize: const Size.square(54),
+              minimumSize: const Size.square(54),
+              padding: EdgeInsets.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            )
+          : IconButton.styleFrom(fixedSize: const Size.square(48)),
       icon: ExcludeSemantics(
         child: SizedBox.square(
           dimension: 30,
@@ -68,7 +84,7 @@ class PlaybackQueueButton extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 4),
                     decoration: BoxDecoration(
                       color: color,
-                      borderRadius: BorderRadius.circular(999),
+                      borderRadius: BorderRadius.circular(kPillCornerRadius),
                       border: Border.all(
                         color: playerSurface(context).withValues(alpha: 0.92),
                         width: 1.5,
@@ -94,14 +110,58 @@ class PlaybackQueueButton extends StatelessWidget {
   }
 }
 
-Future<void> showPlaybackQueueSheet(BuildContext context) {
-  return showAppSheet<void>(
-    context: context,
-    detents: const [0.72, 0.92],
-    maxHeight: 1000,
-    floating: false,
-    builder: (_) => const _PlaybackQueueSheet(),
-  );
+bool _playbackQueueSheetVisible = false;
+bool _playbackQueueSheetClosing = false;
+
+/// 播放列表悬浮窗是否正在显示或正在关闭。
+bool get isPlaybackQueueSheetOpen =>
+    _playbackQueueSheetVisible || _playbackQueueSheetClosing;
+
+/// 只关闭播放列表悬浮窗（返回键专用）；不触发底层页面导航或退出流程。
+Future<void> closePlaybackQueueSheet(BuildContext context) async {
+  if (!_playbackQueueSheetVisible || _playbackQueueSheetClosing) return;
+  _playbackQueueSheetClosing = true;
+  final navigator = Navigator.of(context, rootNavigator: true);
+  if (!navigator.canPop()) {
+    _playbackQueueSheetClosing = false;
+    return;
+  }
+  await navigator.maybePop();
+}
+
+Future<void> showPlaybackQueueSheet(BuildContext context) async {
+  // 菜单键在任意页面都能呼出播放列表；已打开时不重复叠加弹窗。
+  if (_playbackQueueSheetVisible || _playbackQueueSheetClosing) return;
+  _playbackQueueSheetVisible = true;
+  final isTv = DeviceKindScope.maybeOf(context) == DeviceKind.tv;
+  final previousFocus = FocusManager.instance.primaryFocus;
+  try {
+    // 播放列表从半屏弹层改为与「选择下载音质」一致的悬浮窗口。
+    await showAppFloatingDialog<void>(
+      context: context,
+      maxHeightFactor: 0.78,
+      builder: (_) => const _PlaybackQueueSheet(),
+    );
+  } finally {
+    _playbackQueueSheetVisible = false;
+    _playbackQueueSheetClosing = false;
+    if (isTv) {
+      // 播放页：关闭后焦点回队列按钮；其它页面通过菜单键呼出时，
+      // 队列按钮并不存在，恢复到呼出前的焦点，避免失焦。
+      final queueNode = PlayerFocusRelay.node(playerQueueFocusKey);
+      if (queueNode != null && queueNode.context != null) {
+        PlayerFocusRelay.focusWhenReady(playerQueueFocusKey);
+      } else if (previousFocus != null &&
+          previousFocus.context != null &&
+          previousFocus.canRequestFocus) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (previousFocus.context != null && previousFocus.canRequestFocus) {
+            previousFocus.requestFocus();
+          }
+        });
+      }
+    }
+  }
 }
 
 class _PlaybackQueueSheet extends ConsumerWidget {
@@ -142,7 +202,12 @@ class _PlaybackQueueSheet extends ConsumerWidget {
               track: track,
               playing: vm.playing,
               loading: vm.loading,
-              onSelect: controller.playQueueItem,
+              // 选中某首歌确认后：切歌并关闭队列面板，返回播放页。
+              onSelect: (index) {
+                unawaited(controller.playQueueItem(index));
+                final navigator = Navigator.of(context);
+                if (navigator.canPop()) navigator.pop();
+              },
               onRemove: controller.removeQueueEntry,
             )
           : track == null
@@ -192,11 +257,72 @@ class _PlaybackQueueList extends StatefulWidget {
 class _PlaybackQueueListState extends State<_PlaybackQueueList> {
   ScrollController? _scrollController;
   bool _ownsController = false;
+  double _viewportHeight = 0;
+  final Map<int, FocusNode> _focusNodes = <int, FocusNode>{};
+  bool _pendingFocusCurrent = true;
+
+  FocusNode _focusNodeFor(int index) => _focusNodes.putIfAbsent(
+    index,
+    () => FocusNode(debugLabel: 'playback-queue-entry-$index'),
+  );
+
+  @override
+  void didUpdateWidget(covariant _PlaybackQueueList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // 播放中的歌曲切换后：电视端自动滚动并跳到新的当前歌曲行。
+    if (oldWidget.queueIndex != widget.queueIndex) {
+      _pendingFocusCurrent = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _scrollToCurrent();
+        _scheduleFocusCurrent();
+      });
+    }
+  }
 
   @override
   void dispose() {
+    for (final node in _focusNodes.values) {
+      node.dispose();
+    }
+    _focusNodes.clear();
     if (_ownsController) _scrollController?.dispose();
     super.dispose();
+  }
+
+  void _scrollToCurrent() {
+    final controller = _scrollController;
+    if (controller == null || !controller.hasClients) return;
+    final target = _initialScrollOffset(
+      _viewportHeight,
+    ).clamp(0.0, controller.position.maxScrollExtent);
+    controller.jumpTo(target);
+  }
+
+  /// 电视端：逐帧等当前歌曲行挂载后把焦点送过去（列表是懒加载的，
+  /// 先滚到当前歌曲位置让它进入视口被构建）。
+  void _scheduleFocusCurrent({int tries = 0}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_pendingFocusCurrent) return;
+      if (DeviceKindScope.maybeOf(context) != DeviceKind.tv) {
+        _pendingFocusCurrent = false;
+        return;
+      }
+      final index = widget.queueIndex;
+      final node = index >= 0 && index < widget.queue.length
+          ? _focusNodes[index]
+          : null;
+      if (node != null && node.context != null) {
+        node.requestFocus();
+        _pendingFocusCurrent = false;
+        return;
+      }
+      if (tries == 0) _scrollToCurrent();
+      if (tries < 40) {
+        WidgetsBinding.instance.scheduleFrame();
+        _scheduleFocusCurrent(tries: tries + 1);
+      }
+    });
   }
 
   double _initialScrollOffset(double viewportHeight) {
@@ -229,8 +355,10 @@ class _PlaybackQueueListState extends State<_PlaybackQueueList> {
                 constraints.maxHeight,
               ).clamp(0.0, controller.position.maxScrollExtent),
             );
+            _scheduleFocusCurrent();
           });
         }
+        _viewportHeight = constraints.maxHeight;
         return SlidableAutoCloseBehavior(
           child: ListView.builder(
             key: const ValueKey('playback-queue-list'),
@@ -251,6 +379,14 @@ class _PlaybackQueueListState extends State<_PlaybackQueueList> {
             itemBuilder: (context, index) {
               final entry = widget.queue[index];
               final active = index == widget.queueIndex;
+              final tile = _PlaybackQueueEntryTile(
+                key: ValueKey('playback-queue-entry-$index'),
+                entry: entry,
+                active: active,
+                playing: active && widget.playing,
+                currentTrack: active ? widget.track : null,
+                onTap: () => widget.onSelect(index),
+              );
               return Padding(
                 key: ValueKey(entry),
                 padding: const EdgeInsets.only(bottom: _queueEntrySpacing),
@@ -258,14 +394,18 @@ class _PlaybackQueueListState extends State<_PlaybackQueueList> {
                   onRemove: active && widget.loading
                       ? null
                       : () => widget.onRemove(entry),
-                  child: _PlaybackQueueEntryTile(
-                    key: ValueKey('playback-queue-entry-$index'),
-                    entry: entry,
-                    active: active,
-                    playing: active && widget.playing,
-                    currentTrack: active ? widget.track : null,
-                    onTap: () => widget.onSelect(index),
-                  ),
+                  // 电视遥控：每一行可被方向键选中，确认键切歌并返回播放页。
+                  child: DeviceKindScope.maybeOf(context) == DeviceKind.tv
+                      ? FocusableTap(
+                          focusNode: _focusNodeFor(index),
+                          onTap: () => widget.onSelect(index),
+                          borderRadius: BorderRadius.circular(
+                            _queueEntryRadius,
+                          ),
+                          borderPadding: 2,
+                          child: ExcludeFocus(child: tile),
+                        )
+                      : tile,
                 ),
               );
             },
@@ -292,9 +432,7 @@ class _PlaybackQueueSwipeRow extends StatelessWidget {
         const CustomSemanticsAction(label: '从播放列表移除'): onRemove,
       },
       child: ClipRSuperellipse(
-        borderRadius: const BorderRadius.all(
-          Radius.circular(_queueEntryRadius),
-        ),
+        borderRadius: BorderRadius.all(Radius.circular(_queueEntryRadius)),
         child: Slidable(
           groupTag: 'playback-queue',
           endActionPane: ActionPane(
@@ -586,7 +724,7 @@ class _AnimatedPlayingBars extends AnimatedWidget {
                 height: barHeights[index],
                 decoration: BoxDecoration(
                   color: prism.Theme.of(context).colorScheme.onSurface,
-                  borderRadius: BorderRadius.circular(999),
+                  borderRadius: BorderRadius.circular(kPillCornerRadius),
                 ),
               ),
             ),
@@ -736,7 +874,7 @@ class _QueueArtworkState extends State<_QueueArtwork> {
         color: prism.Theme.of(
           context,
         ).colorScheme.onSurface.withValues(alpha: 0.07),
-        borderRadius: BorderRadius.circular(13),
+        borderRadius: BorderRadius.circular(appRectRadius),
       ),
       alignment: Alignment.center,
       child: Icon(
@@ -756,7 +894,7 @@ class _QueueArtworkState extends State<_QueueArtwork> {
         key: ValueKey(
           'queue-artwork-memory:${_normalizedPath(widget.path) ?? identityHashCode(resolvedBytes)}',
         ),
-        borderRadius: BorderRadius.circular(13),
+        borderRadius: BorderRadius.circular(appRectRadius),
         child: Image.memory(
           resolvedBytes!,
           width: 50,
@@ -774,7 +912,7 @@ class _QueueArtworkState extends State<_QueueArtwork> {
           ? placeholder
           : ClipRRect(
               key: ValueKey('queue-artwork-network:$normalized'),
-              borderRadius: BorderRadius.circular(13),
+              borderRadius: BorderRadius.circular(appRectRadius),
               child: CachedNetworkImage(
                 imageUrl: normalized,
                 httpHeaders: CoverImageSource.headersFor(normalized),

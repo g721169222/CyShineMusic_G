@@ -382,7 +382,6 @@ void main() {
     );
     expect(find.byKey(const ValueKey('playlist-detail-info')), findsOneWidget);
     expect(find.byType(BackdropFilter), findsWidgets);
-    expect(find.byTooltip('搜索歌单歌曲'), findsOneWidget);
     expect(find.byIcon(Icons.arrow_drop_down_rounded), findsNothing);
     expect(
       tester

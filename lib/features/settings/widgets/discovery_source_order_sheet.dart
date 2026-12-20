@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../../core/models/enums.dart';
+import '../../../core/ui/app_corner.dart';
 
 Future<void> showDiscoverySourceOrderSheet(
   BuildContext context, {
@@ -52,7 +53,7 @@ class _DiscoverySourceOrderSheetState
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return SettingsSheetLayout(
-      title: '发现页平台顺序',
+      title: '推荐页平台顺序',
       body: ReorderableListView.builder(
         padding: const EdgeInsets.symmetric(horizontal: 20),
         itemCount: _order.length,
@@ -63,7 +64,7 @@ class _DiscoverySourceOrderSheetState
           return prism.Card(
             key: ValueKey(source.code),
             inert: true,
-            radius: 18,
+            radius: appRectRadius,
             child: prism.ListRow(
               title: Text(source.label),
               trailing: ReorderableDragStartListener(

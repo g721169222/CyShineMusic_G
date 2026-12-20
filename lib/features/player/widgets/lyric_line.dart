@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' show FontVariation, ImageFilter;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
@@ -14,6 +13,8 @@ import 'karaoke_line_text.dart';
 import 'lyric_typography.dart';
 import 'player_control_color.dart';
 import 'player_palette.dart';
+import 'lyric_motion.dart';
+import '../../../core/ui/app_corner.dart';
 
 const double _kLyricSelectionHorizontalPadding = 18;
 const double _kLyricInactiveScale = 0.95;
@@ -139,8 +140,6 @@ class LyricLineTile extends ConsumerWidget {
     required this.line,
     required this.active,
     required this.selected,
-    required this.distance,
-    required this.blurSuppressed,
     required this.showTranslation,
     required this.anchorMs,
     required this.playing,
@@ -152,8 +151,6 @@ class LyricLineTile extends ConsumerWidget {
   final KaraokeLyricLine line;
   final bool active;
   final bool selected;
-  final int distance;
-  final ValueListenable<bool> blurSuppressed;
   final bool showTranslation;
   final ValueListenable<int> anchorMs;
   final ValueListenable<bool> playing;
@@ -163,14 +160,14 @@ class LyricLineTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final orientation = MediaQuery.orientationOf(context);
     final font = ref.watch(
       settingsProvider.select(
-        (settings) =>
-            (weight: settings.lyricFontWeight, size: settings.lyricFontSize),
+        (settings) => (
+          weight: settings.lyricFontWeightFor(orientation),
+          size: settings.lyricFontSizeFor(orientation),
+        ),
       ),
-    );
-    final blurDisabled = ref.watch(
-      settingsProvider.select((settings) => settings.lyricViewBlurDisabled),
     );
     final secondaryWeight = lyricSecondaryFontWeight(font.weight);
     final ink = Theme.of(context).brightness == Brightness.dark
@@ -203,10 +200,9 @@ class LyricLineTile extends ConsumerWidget {
     final hasRomanLine = roman != null && roman.isNotEmpty;
     final showTranslationLine = showTranslation && hasTranslationLine;
     final showRomanLine = showTranslation && hasRomanLine;
-    final duration = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : AppMotion.medium;
-    final colorDuration = MediaQuery.disableAnimationsOf(context)
+    final reduceMotion = lyricMotionDisabled(context);
+    final duration = reduceMotion ? Duration.zero : AppMotion.medium;
+    final colorDuration = reduceMotion
         ? Duration.zero
         : const Duration(milliseconds: 700);
     final lineContent = Column(
@@ -290,7 +286,7 @@ class LyricLineTile extends ConsumerWidget {
     final scaledContent = _LyricFocusScale(
       lineStartMs: line.startMs,
       active: active,
-      disableAnimations: MediaQuery.disableAnimationsOf(context),
+      disableAnimations: reduceMotion,
       child: RepaintBoundary(child: lineContent),
     );
 
@@ -311,51 +307,13 @@ class LyricLineTile extends ConsumerWidget {
           color: selected
               ? playerInk(context).withValues(alpha: 0.075)
               : Colors.transparent,
-          borderRadius: BorderRadius.circular(22),
+          borderRadius: BorderRadius.circular(appRectRadius),
         ),
         child: scaledContent,
       ),
     );
 
-    final blurSigma = switch (distance) {
-      0 => 0.0,
-      1 => 1.1,
-      2 => 2.0,
-      3 => 3.0,
-      _ => 3.65,
-    };
-    // One stable wrapper for every line, focused or not: swapping widget
-    // types on the focus boundary would rebuild the subtree and kill the
-    // style transitions above. The sigma tween also eases per-line blur
-    // changes on focus advance instead of snapping them.
-    return ValueListenableBuilder<bool>(
-      valueListenable: blurSuppressed,
-      child: tile,
-      builder: (context, suppressed, child) {
-        return TweenAnimationBuilder<double>(
-          tween: Tween<double>(end: blurDisabled || suppressed ? 0 : blurSigma),
-          duration: blurDisabled || suppressed ? Duration.zero : duration,
-          curve: AppMotion.emphasized,
-          child: child,
-          builder: (context, sigma, child) {
-            return ImageFiltered(
-              // Decal, not clamp: clamp replicates the glyph-edge pixels
-              // outward before blurring, which draws a hard rectangular seam
-              // wherever text touches its paint bounds (line start, cap
-              // height, wrapped-line right edge). Decal samples transparent
-              // outside the bounds so the halo fades out naturally.
-              imageFilter: ImageFilter.blur(
-                sigmaX: sigma,
-                sigmaY: sigma,
-                tileMode: TileMode.decal,
-              ),
-              enabled: !blurDisabled && !suppressed && sigma > 0.05,
-              child: child,
-            );
-          },
-        );
-      },
-    );
+    return tile;
   }
 
   Widget _mainText() {

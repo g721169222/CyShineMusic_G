@@ -5,8 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../../core/models/music_info.dart';
-import '../../../core/storage/settings_store.dart';
+import '../../../core/device/device_profile.dart';
+import '../../../core/ui/app_floating_dialog.dart';
 import '../../../core/ui/app_sheet.dart';
+import '../../../core/ui/discovery_focus.dart';
+import '../../../core/ui/focusable_tap.dart';
 import '../../../core/ui/app_toast.dart';
 import '../../playlists/playlist_browser_sheet.dart';
 import '../../playlists/playlist_store.dart';
@@ -14,38 +17,25 @@ import '../../search/widgets/quality_picker_sheet.dart';
 import '../../settings/widgets/player_appearance_settings.dart';
 import '../player_controller.dart';
 import 'player_quality_sheet.dart';
+import '../../../core/ui/app_corner.dart';
 
 Future<void> showPlayerCoverActionsSheet(
   BuildContext context,
   WidgetRef ref, {
   required PlayerTrack track,
   required bool wide,
-}) => showAppSheet<void>(
-  context: context,
-  heightFraction: 0.66,
-  maxHeight: 560,
-  fitsContent: true,
-  floating: false,
-  neutralSurface: true,
-  builder: (_) => _PlayerCoverActionsSheet(track: track, wide: wide),
-);
-
-Future<void> _showPlayerAppearanceSheet(BuildContext context) =>
-    showAppSheet<void>(
-      context: context,
-      heightFraction: 0.78,
-      fitsContent: true,
-      floating: true,
-      neutralSurface: true,
-      builder: (_) => const AppSheetLayout(
-        title: PlayerAppearanceSettings.title,
-        centerTitle: true,
-        body: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(16, 12, 16, 20),
-          child: PlayerAppearanceSettings(showHeader: false),
-        ),
-      ),
-    );
+}) async {
+  // 播放器设置从半屏弹层改为与「选择下载音质」一致的悬浮窗口。
+  await showAppFloatingDialog<void>(
+    context: context,
+    maxHeightFactor: 0.82,
+    builder: (_) => _PlayerCoverActionsSheet(track: track, wide: wide),
+  );
+  // 遥控器：关闭（返回/确认）后焦点回到播放页右上角按钮。
+  if (!context.mounted) return;
+  if (DeviceKindScope.maybeOf(context) != DeviceKind.tv) return;
+  PlayerFocusRelay.focusWhenReady(playerCoverActionsFocusKey);
+}
 
 Future<void> _addCurrentMusicToPlaylist(
   BuildContext context,
@@ -55,7 +45,6 @@ Future<void> _addCurrentMusicToPlaylist(
   final destination = await showPlaylistBrowserSheet(
     context,
     mode: PlaylistBrowserMode.addSongs,
-    fromPlayer: true,
   );
   if (!context.mounted || destination == null) return;
 
@@ -91,9 +80,6 @@ class _PlayerCoverActionsSheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final miniLyrics = ref.watch(
-      settingsProvider.select((settings) => settings.showMiniLyrics),
-    );
     final player = ref.watch(
       playerControllerProvider.select(
         (state) => (track: state.track, loading: state.loading),
@@ -119,37 +105,47 @@ class _PlayerCoverActionsSheet extends ConsumerWidget {
       required VoidCallback onPressed,
       required String disabledReason,
       Widget? value,
-    }) => Semantics(
-      button: true,
-      enabled: enabled,
-      hint: enabled ? null : disabledReason,
-      child: prism.DecorationListItem(
-        key: ValueKey('player-cover-action-$id'),
-        title: Text(
-          title,
-          style: enabled ? null : TextStyle(color: disabledColor),
+      bool autofocus = false,
+    }) => FocusableTap(
+      borderRadius: BorderRadius.circular(appRectRadius),
+      borderPadding: 2,
+      focusable: true,
+      autofocus: autofocus,
+      onTap: enabled ? onPressed : null,
+      child: ExcludeFocus(
+        child: Semantics(
+          button: true,
+          enabled: enabled,
+          hint: enabled ? null : disabledReason,
+          child: prism.DecorationListItem(
+            key: ValueKey('player-cover-action-$id'),
+            title: Text(
+              title,
+              style: enabled ? null : TextStyle(color: disabledColor),
+            ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 8,
+              children: enabled
+                  ? [?value, const Icon(Icons.chevron_right_rounded, size: 18)]
+                  : [
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 140),
+                        child: Text(
+                          disabledReason,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: prism.AppTextStyle.footnote
+                              .of(context)
+                              .copyWith(color: colors.onSurfaceVariant),
+                        ),
+                      ),
+                      Icon(Icons.block_rounded, size: 16, color: disabledColor),
+                    ],
+            ),
+            onPressed: enabled ? onPressed : null,
+          ),
         ),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 8,
-          children: enabled
-              ? [?value, const Icon(Icons.chevron_right_rounded, size: 18)]
-              : [
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 140),
-                    child: Text(
-                      disabledReason,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: prism.AppTextStyle.footnote
-                          .of(context)
-                          .copyWith(color: colors.onSurfaceVariant),
-                    ),
-                  ),
-                  Icon(Icons.block_rounded, size: 16, color: disabledColor),
-                ],
-        ),
-        onPressed: enabled ? onPressed : null,
       ),
     );
 
@@ -160,8 +156,9 @@ class _PlayerCoverActionsSheet extends ConsumerWidget {
         : null;
     return AppSheetLayout(
       key: const ValueKey('player-cover-actions-sheet'),
-      title: '歌曲选项',
+      title: '播放器设置',
       centerTitle: true,
+      fitsContent: true,
       body: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
         child: Column(
@@ -197,6 +194,7 @@ class _PlayerCoverActionsSheet extends ConsumerWidget {
               action(
                 id: 'playlist',
                 title: '添加到歌单',
+                autofocus: true,
                 enabled: canAddToPlaylist,
                 disabledReason: missingMusicReason,
                 onPressed: () =>
@@ -207,9 +205,8 @@ class _PlayerCoverActionsSheet extends ConsumerWidget {
                 title: '下载歌曲',
                 enabled: canDownload,
                 disabledReason: missingMusicReason,
-                onPressed: () => unawaited(
-                  showQualityPickerSheet(context, music!, asSheet: true),
-                ),
+                onPressed: () =>
+                    unawaited(showQualityPickerSheet(context, music!)),
               ),
               action(
                 id: 'quality',
@@ -237,34 +234,8 @@ class _PlayerCoverActionsSheet extends ConsumerWidget {
               ),
             ]),
             if (unavailable != null) prism.ListFooter(text: unavailable),
-            const SizedBox(height: 24),
-            prism.generateGroup([
-              prism.DecorationListItem(
-                key: const ValueKey('player-cover-action-appearance'),
-                title: const Text(PlayerAppearanceSettings.title),
-                trailing: const Icon(Icons.chevron_right_rounded, size: 18),
-                onPressed: () => unawaited(_showPlayerAppearanceSheet(context)),
-              ),
-              prism.DecorationListItem(
-                key: const ValueKey('player-cover-action-mini-lyrics'),
-                title: const Text('迷你歌词'),
-                onPressed: () => unawaited(
-                  ref
-                      .read(settingsProvider.notifier)
-                      .setShowMiniLyrics(!miniLyrics),
-                ),
-                trailing: prism.Switch(
-                  key: const ValueKey('player-cover-action-mini-lyrics-switch'),
-                  value: miniLyrics,
-                  onChanged: (value) => unawaited(
-                    ref
-                        .read(settingsProvider.notifier)
-                        .setShowMiniLyrics(value),
-                  ),
-                ),
-              ),
-            ]),
-            prism.ListFooter(text: wide ? '仅在手机播放封面页显示。' : '在封面页显示三行歌词。'),
+            const SizedBox(height: 8),
+            const PlayerAppearanceSettings(showHeader: true),
           ],
         ),
       ),

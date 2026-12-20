@@ -19,7 +19,9 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      'navigation_mode': 'floating_capsule',
+    });
   });
 
   testWidgets('songs tab remembers the playlist view and re-tap goes to root', (
@@ -153,6 +155,7 @@ Future<void> _usePhoneViewport(
 
 Future<SharedPreferences> _prefsWithPlaylist() async {
   SharedPreferences.setMockInitialValues({
+    'navigation_mode': 'floating_capsule',
     localPlaylistsStorageKey: [
       jsonEncode(
         LocalPlaylist(

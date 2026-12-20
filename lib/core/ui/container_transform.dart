@@ -3,7 +3,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:heroine/heroine.dart';
-import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../theme/app_motion.dart';
 
@@ -368,7 +367,7 @@ double _smoothOpacity(double progress) {
 }
 
 /// 路由 `transitionsBuilder`：页面从 [origin] 卡片矩形展开成整页，返回时
-/// 原路收回。圆角、底色、描边与浮起阴影一起过渡；页面内容按 fitWidth 从
+/// 原路收回。圆角、底色、描边一起过渡；页面内容按 fitWidth 从
 /// 卡片宽度放大到整页，与背景重叠淡入、淡出。
 ///
 /// 稳定态所有包装层都退化为恒等参数（不裁剪、不缩放、不透明、无装饰），
@@ -547,18 +546,13 @@ class _ContainerTransformTransitionState
 
   @override
   Widget build(BuildContext context) {
-    // 页面每帧缩放、淡变，玻璃按钮若实时取背景就要逐帧重拍、重新模糊；
-    // 过渡这么短，用静态磨砂代替，落地后再恢复实时玻璃。
     return HeroineMode(
       enabled: _springHeroEnabled,
       child: HeroMode(
         enabled: _heroEnabled,
-        child: prism.LiquidGlassFlat(
-          flat: _status.isAnimating,
-          child: widget.springHero
-              ? FadeTransition(opacity: _pageOpacity, child: widget.child)
-              : _buildTransition(context),
-        ),
+        child: widget.springHero
+            ? FadeTransition(opacity: _pageOpacity, child: widget.child)
+            : _buildTransition(context),
       ),
     );
   }
@@ -641,15 +635,6 @@ class _ContainerTransformTransitionState
                         alpha: 0.24 * lift,
                       ),
                     ),
-              boxShadow: lift <= 0
-                  ? null
-                  : [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.22 * lift),
-                        blurRadius: 24,
-                        offset: const Offset(0, 8),
-                      ),
-                    ],
             ),
             child: ClipRRect(
               key: ContainerTransformTransition.surfaceKey,
@@ -994,11 +979,7 @@ class _ArtworkHeroShuttle extends StatelessWidget {
                 Opacity(opacity: pageOpacity, child: page.child),
                 if (overlay case final overlay?)
                   IgnorePointer(
-                    child: Opacity(
-                      opacity: overlayOpacity,
-                      // 飞行中的顶栏副本同样不实时取背景。
-                      child: prism.LiquidGlassFlat(flat: true, child: overlay),
-                    ),
+                    child: Opacity(opacity: overlayOpacity, child: overlay),
                   ),
               ],
             ),

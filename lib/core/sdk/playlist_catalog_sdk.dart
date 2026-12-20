@@ -5,7 +5,6 @@ import '../models/playlist_category.dart';
 import '../models/playlist_summary.dart';
 import 'internal/format.dart';
 import 'internal/sdk_http.dart';
-import 'qs_sdk.dart';
 
 class PlaylistCatalogSdk {
   const PlaylistCatalogSdk._();
@@ -68,11 +67,7 @@ class PlaylistCatalogSdk {
         requestedCategory,
         load,
       ),
-      MusicSource.qs => await qishuiSdk.featured(
-        page: requestedPage,
-        limit: limit,
-      ),
-      MusicSource.am || MusicSource.all => const <PlaylistSummary>[],
+      MusicSource.all => const <PlaylistSummary>[],
     };
     final seen = <String>{};
     return [
@@ -107,8 +102,10 @@ class PlaylistCatalogSdk {
           coverUrl: _image(item['img']),
           creator: _text(item['uname']),
           description: _text(item['desc']),
-          trackCount: _int(item['total']),
-          playCount: _int(item['listencnt']),
+          trackCount: _count(item['total'] ?? item['songcount']),
+          playCount: _count(
+            item['listencnt'] ?? item['play_count'] ?? item['playcnt'],
+          ),
         ),
     ];
   }
@@ -137,8 +134,10 @@ class PlaylistCatalogSdk {
           coverUrl: _image(item['img'] ?? item['imgurl']),
           creator: _text(item['nickname']),
           description: _text(item['intro']),
-          trackCount: _int(item['songcount']),
-          playCount: _int(item['playcount'] ?? item['play_count']),
+          trackCount: _count(item['song_count'] ?? item['songcount']),
+          playCount: _count(
+            item['total_play_count'] ?? item['play_count'] ?? item['playcount'],
+          ),
         ),
     ].take(limit).toList(growable: false);
   }
@@ -314,6 +313,26 @@ class PlaylistCatalogSdk {
   static String? _text(Object? raw) {
     final value = raw?.toString().trim();
     return value == null || value.isEmpty ? null : value;
+  }
+
+  /// 解析带中文单位的计数（如「1724.4万」「2.2亿」），也兼容纯数字字符串。
+  static int? _count(Object? raw) {
+    if (raw is num) return raw.toInt();
+    final text = raw?.toString().trim().replaceAll(',', '');
+    if (text == null || text.isEmpty) return null;
+    final match = RegExp(
+      r'([0-9]+(?:\.[0-9]+)?)\s*(亿|万|w|W)?',
+    ).firstMatch(text);
+    if (match == null) return null;
+    final value = double.tryParse(match.group(1)!);
+    if (value == null) return null;
+    final unit = match.group(2);
+    final factor = switch (unit) {
+      '亿' => 100000000.0,
+      '万' || 'w' || 'W' => 10000.0,
+      _ => 1.0,
+    };
+    return (value * factor).round();
   }
 
   static int? _int(Object? raw) => raw is num

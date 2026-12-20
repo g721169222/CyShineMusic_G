@@ -5,6 +5,7 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../../theme/app_theme.dart';
 import '../../../theme/color_style.dart';
+import '../../../core/ui/app_corner.dart';
 
 Future<Color?> showColorPickerSheet(
   BuildContext context,
@@ -302,7 +303,7 @@ class _Swatch extends StatelessWidget {
         alignment: Alignment.centerLeft,
         decoration: BoxDecoration(
           color: color,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(appRectRadius),
         ),
         child: Text(
           label,

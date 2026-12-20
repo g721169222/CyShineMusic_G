@@ -1832,6 +1832,8 @@ class PopupMenuItem {
     this.subtitle,
     this.glyph,
     this.leading,
+    this.trailing,
+    this.tightTrailing = false,
     this.onPressed,
     this.danger = false,
     this.checked,
@@ -1847,6 +1849,13 @@ class PopupMenuItem {
 
   /// Custom content in the 20 px icon slot, taking precedence over [glyph].
   final Widget? leading;
+
+  /// Optional widget after the label, before the check arrow.
+  final Widget? trailing;
+
+  /// Keep [trailing] right after the label instead of pinning it to the row's
+  /// trailing edge. Short rows then read as "label + chip" with one gap.
+  final bool tightTrailing;
   final VoidCallback? onPressed;
   final bool danger;
   final bool? checked;
@@ -2081,6 +2090,7 @@ class _PopupMenuState extends State<PopupMenu>
               ? _itemIconSize + 12
               : 0) +
           label +
+          (item.trailing != null ? 8 + 18 : 0) +
           (checked ? 8 + _submenuArrowSize : 0);
       width = math.max(width, row);
       if (width >= limit) {
@@ -2464,35 +2474,58 @@ class _PopupMenuState extends State<PopupMenu>
                 ),
                 const SizedBox(width: 12),
               ],
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    EmojiText(
-                      item.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: _menuLabelStyleOf(
-                        context,
-                      ).copyWith(color: foregroundColor),
-                    ),
-                    if (item.subtitle case final subtitle?)
+              // 紧凑尾随：标签只占自身宽度，色块紧跟在文字后面。
+              if (item.tightTrailing && item.trailing != null)
+                Flexible(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
                       EmojiText(
-                        subtitle,
-                        maxLines: 2,
+                        item.label,
+                        maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: AppTextStyle.footnote
-                            .of(context)
-                            .copyWith(
-                              color: enabled
-                                  ? colorScheme.onSurfaceVariant
-                                  : colorScheme.onSurfaceVariant.opacity30,
-                            ),
+                        style: _menuLabelStyleOf(
+                          context,
+                        ).copyWith(color: foregroundColor),
                       ),
-                  ],
+                    ],
+                  ),
+                )
+              else
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      EmojiText(
+                        item.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: _menuLabelStyleOf(
+                          context,
+                        ).copyWith(color: foregroundColor),
+                      ),
+                      if (item.subtitle case final subtitle?)
+                        EmojiText(
+                          subtitle,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyle.footnote
+                              .of(context)
+                              .copyWith(
+                                color: enabled
+                                    ? colorScheme.onSurfaceVariant
+                                    : colorScheme.onSurfaceVariant.opacity30,
+                              ),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
+              if (item.trailing case final trailing?) ...[
+                const SizedBox(width: 8),
+                trailing,
+              ],
               if (arrow != null) ...[const SizedBox(width: 8), arrow],
             ],
           ),

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/storage/settings_store.dart';
 import '../../../theme/app_motion.dart';
 import 'settings_style.dart';
+import '../../../core/ui/app_corner.dart';
 
 class ThemeModeRow extends ConsumerWidget {
   const ThemeModeRow({super.key, required this.value});
@@ -28,7 +29,7 @@ class ThemeModeRow extends ConsumerWidget {
             padding: const EdgeInsets.all(4),
             decoration: BoxDecoration(
               color: scheme.surfaceContainer,
-              borderRadius: BorderRadius.circular(999),
+              borderRadius: BorderRadius.circular(kPillCornerRadius),
               border: Border.all(
                 color: scheme.outlineVariant.withValues(alpha: 0.55),
               ),
@@ -96,14 +97,7 @@ class _ModeSlidingIndicator extends StatelessWidget {
       child: Container(
         decoration: BoxDecoration(
           color: selectedFill(scheme),
-          borderRadius: BorderRadius.circular(999),
-          boxShadow: [
-            BoxShadow(
-              color: scheme.shadow.withValues(alpha: 0.08),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
+          borderRadius: BorderRadius.circular(kPillCornerRadius),
         ),
       ),
     );
@@ -126,7 +120,7 @@ class _ModePill extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return Expanded(
       child: InkWell(
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(kPillCornerRadius),
         overlayColor: choiceOverlay(scheme),
         onTap: onTap,
         child: SizedBox(

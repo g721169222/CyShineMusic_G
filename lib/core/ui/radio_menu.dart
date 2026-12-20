@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../theme/app_motion.dart';
+import './app_corner.dart';
 
 class RadioMenuOption {
   const RadioMenuOption({
@@ -512,9 +513,9 @@ class _RadioMenuPanel extends StatelessWidget {
       color: scheme.surfaceContainerHigh,
       surfaceTintColor: Colors.transparent,
       shadowColor: scheme.shadow.withValues(alpha: 0.18),
-      elevation: 3,
+      elevation: 0,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(appRectRadius),
         side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.55)),
       ),
       clipBehavior: Clip.antiAlias,
@@ -545,6 +546,7 @@ class _RadioMenuPanel extends StatelessWidget {
                     option: options[index],
                     multiSelect: multiSelect,
                     scheme: scheme,
+                    autofocus: index == 0,
                     onTap: () => onOptionSelected(options[index]),
                   ),
                 ),
@@ -615,12 +617,16 @@ class _RadioMenuOptionTile extends StatelessWidget {
     required this.multiSelect,
     required this.scheme,
     required this.onTap,
+    this.autofocus = false,
   });
 
   final RadioMenuOption option;
   final bool multiSelect;
   final ColorScheme scheme;
   final VoidCallback onTap;
+
+  /// 电视：菜单展开后第一个选项自动聚焦，遥控器立即可操作。
+  final bool autofocus;
 
   @override
   Widget build(BuildContext context) {
@@ -644,11 +650,12 @@ class _RadioMenuOptionTile extends StatelessWidget {
         height: 48,
         child: Material(
           color: Colors.transparent,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(kPillCornerRadius),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
+            autofocus: autofocus,
             onTap: option.enabled ? onTap : null,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(kPillCornerRadius),
             overlayColor: WidgetStateProperty.resolveWith((states) {
               if (states.contains(WidgetState.pressed)) {
                 return scheme.onSurface.withValues(alpha: 0.10);

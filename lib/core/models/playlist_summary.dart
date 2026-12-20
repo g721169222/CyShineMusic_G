@@ -22,4 +22,22 @@ class PlaylistSummary {
   final int? playCount;
 
   String get key => '${source.code}:$id';
+
+  PlaylistSummary copyWith({
+    String? name,
+    String? coverUrl,
+    String? creator,
+    String? description,
+    int? trackCount,
+    int? playCount,
+  }) => PlaylistSummary(
+    id: id,
+    name: name ?? this.name,
+    source: source,
+    coverUrl: coverUrl ?? this.coverUrl,
+    creator: creator ?? this.creator,
+    description: description ?? this.description,
+    trackCount: trackCount ?? this.trackCount,
+    playCount: playCount ?? this.playCount,
+  );
 }

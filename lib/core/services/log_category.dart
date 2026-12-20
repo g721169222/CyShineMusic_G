@@ -25,7 +25,6 @@ AppLogCategory logCategoryForScope(String scope) {
       scope.startsWith('player-') ||
       scope == 'audio-session' ||
       scope == 'external-audio' ||
-      scope == 'sleep-timer' ||
       scope == 'home-widget' ||
       scope == 'tx.lyric') {
     return AppLogCategory.playback;

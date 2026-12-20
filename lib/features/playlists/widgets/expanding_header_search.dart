@@ -251,7 +251,6 @@ class _ExpandingHeaderSearchState extends State<ExpandingHeaderSearch>
                                     width: _searchButtonSize,
                                     child: prism.TonalButtonTheme(
                                       size: prism.TonalButtonSize.bar,
-                                      glass: prism.LiquidGlassScope.of(context),
                                       child: prism.ElasticPress(
                                         child: prism.IconButton(
                                           tooltip: widget.expanded
@@ -318,9 +317,6 @@ class _ExpandingHeaderSearchState extends State<ExpandingHeaderSearch>
   }
 }
 
-/// A closed search uses the same themed button as the other header actions.
-/// With glass enabled, the expanding field and cancel share a GooSurface.
-/// Otherwise each control draws its own fill and outline for contrast.
 class _SearchSurface extends StatelessWidget {
   const _SearchSurface({required this.expanded, required this.child});
 
@@ -328,15 +324,7 @@ class _SearchSurface extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    if (!expanded || !prism.LiquidGlassScope.of(context)) return child;
-    final scheme = prism.Theme.of(context).colorScheme;
-    return prism.GooSurface(
-      glass: prism.LiquidGlassStyle.regular(scheme),
-      color: prism.SurfaceScope.of(context).next.colorOf(scheme),
-      child: child,
-    );
-  }
+  Widget build(BuildContext context) => child;
 }
 
 class _SearchPane extends StatelessWidget {
@@ -346,14 +334,12 @@ class _SearchPane extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => prism.ElasticPress(
-    child: prism.LiquidGlassScope.of(context)
-        ? prism.GooPane(child: child)
-        : DecoratedBox(
-            decoration: ShapeDecoration(
-              color: headerControlFill(context),
-              shape: StadiumBorder(side: headerControlBorder(context)),
-            ),
-            child: child,
-          ),
+    child: DecoratedBox(
+      decoration: ShapeDecoration(
+        color: headerControlFill(context),
+        shape: StadiumBorder(side: headerControlBorder(context)),
+      ),
+      child: child,
+    ),
   );
 }

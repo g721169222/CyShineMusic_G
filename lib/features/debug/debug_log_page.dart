@@ -1,14 +1,20 @@
 import '../settings/widgets/settings_sheet.dart';
+import '../settings/widgets/settings_action.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/device/device_profile.dart';
 import '../../core/services/app_logger.dart';
+import '../../core/ui/content_padding.dart';
 import '../../core/ui/app_toast.dart';
+import '../../core/ui/discovery_focus.dart';
+import '../../core/ui/focusable_tap.dart';
 import '../../theme/app_motion.dart';
 import '../shell/widgets/scrolling_page_header.dart';
 import 'widgets/log_recording_menu.dart';
+import '../../core/ui/app_corner.dart';
 
 class DebugLogPage extends StatefulWidget {
   const DebugLogPage({super.key});
@@ -18,6 +24,67 @@ class DebugLogPage extends StatefulWidget {
 }
 
 class _DebugLogPageState extends State<DebugLogPage> {
+  var _wantsInitialFocus = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 从二级页确认进入三级「日志控制台」：首焦点落到「记录分类」。
+    if (settingsThirdPageFocusRequested) {
+      settingsThirdPageFocusRequested = false;
+      _wantsInitialFocus = true;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isTv = DeviceKindScope.maybeOf(context) == DeviceKind.tv;
+    return Scaffold(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      body: Padding(
+        padding: EdgeInsets.fromLTRB(
+          contentLeftPadding(context, portrait: 16),
+          ScrollHeaderInset.of(context),
+          contentSidePadding(context, portrait: 16),
+          0,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SettingsGroup(
+              back: true,
+              children: [
+                LogRecordingMenu(
+                  menuId: 'debug-log-recording-menu',
+                  autofocus: _wantsInitialFocus,
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Expanded(
+              // 电视端终端文本不参与焦点遍历，避免遥控器方向键掉进日志区。
+              child: isTv
+                  ? const ExcludeFocus(child: DebugLogPanel())
+                  : const DebugLogPanel(),
+            ),
+            const SizedBox(height: 10),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 日志控制台主体（工具栏 + 终端）。
+/// 设置页三级压平时直接内嵌展示；独立页 /debug 也复用同一组件。
+class DebugLogPanel extends StatefulWidget {
+  const DebugLogPanel({super.key});
+
+  @override
+  State<DebugLogPanel> createState() => _DebugLogPanelState();
+}
+
+class _DebugLogPanelState extends State<DebugLogPanel> {
   static const _maxLines = 800;
 
   final _scrollController = ScrollController();
@@ -83,16 +150,28 @@ class _DebugLogPageState extends State<DebugLogPage> {
           title: const Text('日志已导出'),
           content: SelectableText(path),
           actions: [
-            TextButton(
+            TvButtonFocus(
+              debugLabel: 'debug-log-export-copy',
               onPressed: () async {
                 await Clipboard.setData(ClipboardData(text: path));
                 if (context.mounted) Navigator.pop(context);
               },
-              child: const Text('复制路径'),
+              child: TextButton(
+                onPressed: () async {
+                  await Clipboard.setData(ClipboardData(text: path));
+                  if (context.mounted) Navigator.pop(context);
+                },
+                child: const Text('复制路径'),
+              ),
             ),
-            TextButton(
+            TvButtonFocus(
+              autofocus: true,
+              debugLabel: 'debug-log-export-done',
               onPressed: () => Navigator.pop(context),
-              child: const Text('完成'),
+              child: TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('完成'),
+              ),
             ),
           ],
         ),
@@ -132,44 +211,34 @@ class _DebugLogPageState extends State<DebugLogPage> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Scaffold(
-      backgroundColor: scheme.surface,
-      body: Padding(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          ScrollHeaderInset.of(context) + 8,
-          16,
-          0,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _DebugToolbar(
+          lineCount: _lines.length,
+          followTail: _followTail,
+          onToggleFollow: () {
+            setState(() => _followTail = !_followTail);
+            _scrollToTail(immediate: true);
+          },
+          onExport: _exporting ? null : _export,
+          onRefresh: _refresh,
+          onCopy: _lines.isEmpty ? null : _copyAll,
+          onClear: _lines.isEmpty ? null : _clear,
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const LogRecordingMenu(menuId: 'debug-log-recording-menu'),
-            _DebugToolbar(
-              lineCount: _lines.length,
-              followTail: _followTail,
-              onToggleFollow: () {
-                setState(() => _followTail = !_followTail);
-                _scrollToTail(immediate: true);
-              },
-              onExport: _exporting ? null : _export,
-              onRefresh: _refresh,
-              onCopy: _lines.isEmpty ? null : _copyAll,
-              onClear: _lines.isEmpty ? null : _clear,
-            ),
-            const SizedBox(height: 12),
-            Expanded(
-              child: _TerminalPanel(
-                loading: _loading,
-                lines: _lines,
-                controller: _scrollController,
-              ),
-            ),
-            const SizedBox(height: 12),
-          ],
+        const SizedBox(height: 12),
+        // 内嵌到滚动页时给终端固定高度；独立页由外层 Expanded 撑满。
+        SizedBox(
+          height: 280,
+          child: _TerminalPanel(
+            loading: _loading,
+            lines: _lines,
+            controller: _scrollController,
+          ),
         ),
-      ),
+        const SizedBox(height: 12),
+      ],
     );
   }
 }
@@ -206,7 +275,7 @@ class _DebugToolbar extends StatelessWidget {
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: scheme.surfaceContainerHigh,
-            borderRadius: BorderRadius.circular(999),
+            borderRadius: BorderRadius.circular(kPillCornerRadius),
             border: Border.all(
               color: scheme.outlineVariant.withValues(alpha: 0.62),
             ),
@@ -220,38 +289,79 @@ class _DebugToolbar extends StatelessWidget {
             ),
           ),
         ),
-        IconButton(
-          tooltip: followTail ? '暂停尾随' : '继续尾随',
+        _TvIconFocus(
+          debugLabel: 'debug-log-follow-tail',
           onPressed: onToggleFollow,
-          icon: Icon(
-            followTail
-                ? Icons.vertical_align_bottom_rounded
-                : Icons.pause_rounded,
+          child: IconButton(
+            tooltip: followTail ? '暂停尾随' : '继续尾随',
+            onPressed: onToggleFollow,
+            icon: Icon(
+              followTail
+                  ? Icons.vertical_align_bottom_rounded
+                  : Icons.pause_rounded,
+            ),
           ),
         ),
-        IconButton(
-          tooltip: '刷新',
+        _TvIconFocus(
+          debugLabel: 'debug-log-refresh',
           onPressed: onRefresh,
-          icon: const Icon(Icons.refresh_rounded),
+          child: IconButton(
+            tooltip: '刷新',
+            onPressed: onRefresh,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
         ),
-        IconButton(
-          tooltip: '导出日志文件',
+        _TvIconFocus(
+          debugLabel: 'debug-log-export',
           onPressed: onExport,
-          icon: const Icon(Icons.file_download_outlined),
+          child: IconButton(
+            tooltip: '导出日志文件',
+            onPressed: onExport,
+            icon: const Icon(Icons.file_download_outlined),
+          ),
         ),
-        IconButton(
-          tooltip: '复制',
+        _TvIconFocus(
+          debugLabel: 'debug-log-copy',
           onPressed: onCopy,
-          icon: const Icon(Icons.copy_rounded),
+          child: IconButton(
+            tooltip: '复制',
+            onPressed: onCopy,
+            icon: const Icon(Icons.copy_rounded),
+          ),
         ),
-        IconButton(
-          tooltip: '清空',
+        _TvIconFocus(
+          debugLabel: 'debug-log-clear',
           onPressed: onClear,
-          icon: const Icon(Icons.delete_outline_rounded),
+          child: IconButton(
+            tooltip: '清空',
+            onPressed: onClear,
+            icon: const Icon(Icons.delete_outline_rounded),
+          ),
         ),
       ],
     );
   }
+}
+
+/// 电视端图标按钮外层焦点：圆形高亮边框，确认键触发。
+class _TvIconFocus extends StatelessWidget {
+  const _TvIconFocus({
+    required this.child,
+    required this.onPressed,
+    this.debugLabel,
+  });
+
+  final Widget child;
+  final VoidCallback? onPressed;
+  final String? debugLabel;
+
+  @override
+  Widget build(BuildContext context) => TvButtonFocus(
+    onPressed: onPressed,
+    debugLabel: debugLabel,
+    borderRadius: BorderRadius.circular(appRectRadius),
+    child: child,
+  );
 }
 
 class _TerminalPanel extends StatelessWidget {
@@ -278,7 +388,7 @@ class _TerminalPanel extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: terminalBackground,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(appRectRadius),
         border: Border.all(color: border),
       ),
       clipBehavior: Clip.antiAlias,
@@ -289,16 +399,13 @@ class _TerminalPanel extends StatelessWidget {
           else if (lines.isEmpty)
             const _EmptyTerminal()
           else
-            Scrollbar(
+            ListView.builder(
               controller: controller,
-              child: ListView.builder(
-                controller: controller,
-                padding: const EdgeInsets.fromLTRB(14, 14, 14, 18),
-                itemCount: lines.length,
-                itemBuilder: (context, index) {
-                  return _LogLine(line: lines[index]);
-                },
-              ),
+              padding: const EdgeInsets.fromLTRB(14, 14, 14, 18),
+              itemCount: lines.length,
+              itemBuilder: (context, index) {
+                return _LogLine(line: lines[index]);
+              },
             ),
         ],
       ),

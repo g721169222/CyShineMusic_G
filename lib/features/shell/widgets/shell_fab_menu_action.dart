@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../../theme/app_motion.dart';
+import '../../../core/ui/app_corner.dart';
 
 class ShellFabMenuAction extends StatelessWidget {
   const ShellFabMenuAction({
@@ -28,7 +28,7 @@ class ShellFabMenuAction extends StatelessWidget {
     final surface = Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(kPillCornerRadius),
         onTap: enabled ? onPressed : null,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 48, minWidth: 124),
@@ -54,27 +54,15 @@ class ShellFabMenuAction extends StatelessWidget {
         ),
       ),
     );
-    final glass = prism.LiquidGlassScope.of(context);
-    final content = glass
-        ? ClipRRect(
-            borderRadius: BorderRadius.circular(999),
-            child: prism.LiquidGlass(
-              borderRadius: BorderRadius.circular(999),
-              style: prism.LiquidGlassStyle.pill(
-                prism.Theme.of(context).colorScheme,
-              ),
-              child: surface,
-            ),
-          )
-        : Material(
-            color: enabled || selected
-                ? scheme.secondaryContainer
-                : scheme.surfaceContainerHighest,
-            elevation: selected ? 0 : 3,
-            shadowColor: scheme.shadow.withValues(alpha: 0.16),
-            borderRadius: BorderRadius.circular(999),
-            child: surface,
-          );
+    final content = Material(
+      color: enabled || selected
+          ? scheme.secondaryContainer
+          : scheme.surfaceContainerHighest,
+      elevation: 0,
+      shadowColor: scheme.shadow.withValues(alpha: 0.16),
+      borderRadius: BorderRadius.circular(kPillCornerRadius),
+      child: surface,
+    );
     return AnimatedOpacity(
       duration: AppMotion.short,
       opacity: enabled || selected ? 1 : 0.62,

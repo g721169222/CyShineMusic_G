@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/ui/focusable_tap.dart';
+
 import '../../../core/ui/animated_empty_state.dart';
 import '../../../core/ui/expressive_loading_status.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 import '../../shell/shell_bottom_area.dart';
 import '../songs_toolbar_state.dart';
+import '../../../core/ui/app_corner.dart';
 
 class SongsListSummary extends StatelessWidget {
   const SongsListSummary({
@@ -18,6 +21,8 @@ class SongsListSummary extends StatelessWidget {
     required this.onOpenSort,
     required this.onToggleBatch,
     this.showSort = true,
+    this.showBatchButton = true,
+    this.batchCaption,
     this.collectionLabel = '本地歌曲',
   });
 
@@ -30,11 +35,16 @@ class SongsListSummary extends StatelessWidget {
   final VoidCallback onOpenSort;
   final VoidCallback? onToggleBatch;
   final bool showSort;
+
+  /// 在线详情页把「选择」按钮移到顶部返回按钮那一行后，汇总行不再显示它。
+  final bool showBatchButton;
+
+  /// 批量模式下显示在标题最右边的说明文字（如「当前可选 40 / 3956 首」）。
+  final String? batchCaption;
   final String collectionLabel;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return SizedBox(
       height: 52,
       child: Row(
@@ -44,11 +54,10 @@ class SongsListSummary extends StatelessWidget {
               searching ? '找到 $count 首歌曲' : '$totalCount 首$collectionLabel',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: scheme.onSurfaceVariant,
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-              ),
+              // 与发现页「官方排行榜」区块标题同一套字体样式。
+              style: Theme.of(
+                context,
+              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
             ),
           ),
           if (showSort)
@@ -58,7 +67,18 @@ class SongsListSummary extends StatelessWidget {
               onPressed: onOpenSort,
               icon: const Icon(Icons.sort_rounded, size: 21),
             ),
-          if (!batchMode)
+          if (batchMode) ...[
+            if (batchCaption case final caption?)
+              Text(
+                caption,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  fontSize: 12,
+                ),
+              ),
+          ] else if (showBatchButton)
             _SummaryIconButton(
               key: const ValueKey('songs-batch-button'),
               tooltip: '批量操作',
@@ -86,17 +106,24 @@ class _SummaryIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return SizedBox.square(
-      dimension: 48,
-      child: IconButton(
-        tooltip: tooltip,
-        onPressed: onPressed,
-        style: IconButton.styleFrom(
-          minimumSize: const Size.square(48),
-          foregroundColor: scheme.onSurfaceVariant,
-          disabledForegroundColor: scheme.onSurface.withValues(alpha: 0.34),
+    return FocusableTap(
+      // 遥控器：摘要行的排序/批量键可被方向键选中，确认键触发。
+      borderRadius: BorderRadius.circular(appRectRadius),
+      onTap: onPressed,
+      child: ExcludeFocus(
+        child: SizedBox.square(
+          dimension: 48,
+          child: IconButton(
+            tooltip: tooltip,
+            onPressed: onPressed,
+            style: IconButton.styleFrom(
+              minimumSize: const Size.square(48),
+              foregroundColor: scheme.onSurfaceVariant,
+              disabledForegroundColor: scheme.onSurface.withValues(alpha: 0.34),
+            ),
+            icon: icon,
+          ),
         ),
-        icon: icon,
       ),
     );
   }
@@ -145,7 +172,7 @@ class SongListDivider extends StatelessWidget {
     return Divider(
       height: 1,
       thickness: 0.7,
-      indent: 66,
+      indent: 56,
       endIndent: 4,
       color: scheme.outlineVariant.withValues(alpha: 0.3),
     );
@@ -166,10 +193,18 @@ class SongsLoading extends StatelessWidget {
 }
 
 class EmptySongs extends StatelessWidget {
-  const EmptySongs({super.key, this.error, this.playlistMode = false});
+  const EmptySongs({
+    super.key,
+    this.error,
+    this.playlistMode = false,
+    this.emptyTitle,
+    this.emptyMessage,
+  });
 
   final String? error;
   final bool playlistMode;
+  final String? emptyTitle;
+  final String? emptyMessage;
 
   @override
   Widget build(BuildContext context) {
@@ -183,14 +218,11 @@ class EmptySongs extends StatelessWidget {
           : EmptyStateKind.library,
       title: hasError
           ? '暂时无法读取歌曲'
-          : playlistMode
-          ? '歌单还是空的'
-          : '还没有本地歌曲',
+          : emptyTitle ?? (playlistMode ? '歌单还是空的' : '还没有本地歌曲'),
       message: hasError
           ? normalizedError
-          : playlistMode
-          ? '把喜欢的歌收进来'
-          : '音乐文件夹中的歌曲会显示在这里\n下拉即可重新扫描',
+          : emptyMessage ??
+                (playlistMode ? '把喜欢的歌收进来' : '音乐文件夹中的歌曲会显示在这里\n下拉即可重新扫描'),
       bottomPadding: ShellBottomArea.contentPadding(context, 108),
     );
   }

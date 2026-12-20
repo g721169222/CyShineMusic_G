@@ -2,8 +2,13 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+
+import '../../core/device/device_profile.dart';
+import '../../core/ui/discovery_focus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
+import 'package:prism_ui/icons/icons.dart' as glyph;
 
 import '../../core/api/music_api.dart';
 import '../shell/shell_bottom_area.dart';
@@ -12,34 +17,44 @@ import '../../core/models/enums.dart';
 import '../../core/models/music_info.dart';
 import '../../core/models/music_query.dart';
 import 'widgets/collection_search_status.dart';
-import '../playlists/widgets/expanding_header_search.dart';
 import '../../core/models/online_collection_kind.dart';
 import '../../core/models/playlist_info.dart';
 import '../../core/models/playlist_summary.dart';
 import '../../core/services/app_logger.dart';
+import '../../core/services/batch_download_controller.dart';
 import '../../core/storage/settings_store.dart';
 import '../../core/ui/app_toast.dart';
 import '../../core/ui/app_refresh_indicator.dart';
 import '../../core/ui/app_scrollbar.dart';
 import '../../core/ui/cover_placeholder.dart';
 import '../../core/ui/car_display_layout.dart';
+import '../../core/ui/content_padding.dart';
 import '../../core/ui/container_transform.dart';
-import '../../core/ui/route_settle.dart';
+import '../../core/ui/focusable_tap.dart';
+import '../../core/ui/music_action_glyphs.dart';
+import '../../core/ui/widgets/app_navigation_button.dart';
 import '../../core/ui/widgets/batch_selection_button.dart';
+import '../../core/ui/route_settle.dart';
 import '../downloads/download_history_store.dart';
 import '../downloads/download_progress.dart';
 import '../music_sources/music_source_action_guard.dart';
 import '../player/player_controller.dart';
+import '../playlists/playlist_browser_sheet.dart';
 import '../playlists/playlist_models.dart';
 import '../playlists/playlist_store.dart';
 import '../playlists/widgets/immersive_playlist_chrome.dart';
 import '../playlists/widgets/add_music_to_playlist.dart';
 import '../playlists/widgets/playlist_detail_actions.dart';
+import '../songs/songs_toolbar_state.dart';
+import '../playlists/widgets/playlist_detail_landscape_header.dart';
+import '../songs/widgets/songs_placeholders.dart';
+import '../shell/widgets/portrait_top_nav.dart';
 import '../playlists/widgets/playlist_wide_layout.dart';
 import '../search/widgets/quality_picker_sheet.dart';
 import '../search/widgets/search_result_tile.dart';
+import 'current_playlist_completion_loader.dart';
 import 'discovery_controller.dart';
-import 'widgets/online_collection_batch_bar.dart';
+import '../../core/ui/app_corner.dart';
 
 class OnlinePlaylistDetailPage extends ConsumerStatefulWidget {
   const OnlinePlaylistDetailPage({
@@ -73,11 +88,6 @@ class _OnlinePlaylistDetailPageState
   final ScrollController _scrollController =
       ContainerTransformScrollController();
   final TextEditingController _searchController = TextEditingController();
-  final FocusNode _searchFocusNode = FocusNode(
-    debugLabel: 'online-collection-search',
-  );
-  bool _searchMode = false;
-  LocalHistoryEntry? _searchHistory;
   bool _batchMode = false;
   bool _batchSubmitting = false;
   final Set<String> _selectedTrackIds = {};
@@ -108,12 +118,70 @@ class _OnlinePlaylistDetailPageState
   @override
   void initState() {
     super.initState();
+    // 电视：详情数据加载完成后再把焦点固定到「播放全部」按钮；
+    // 加载骨架期间该按钮尚未挂载，按短周期重试直到挂载并拿到焦点。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (DeviceKindScope.maybeOf(context) != DeviceKind.tv) return;
+      requestFocusUntilFocused(
+        detailPlayAllFocus,
+        maxTries: 150,
+        interval: const Duration(milliseconds: 200),
+        isCancelled: () => !mounted,
+      );
+    });
     _shellToolbarController = ref.read(shellToolbarVisibleProvider.notifier);
     _trackLimit = _savedTrackLimit;
     _summary =
         widget.summary ??
         ref.read(onlinePlaylistSummaryCacheProvider)[_identity];
     _cacheSummary(_summary);
+    _rememberCurrentSelection();
+  }
+
+  void _syncCurrentSelectionName(String name) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return;
+    final current = ref.read(currentOnlinePlaylistSelectionProvider);
+    if (current == null ||
+        current.source != widget.source ||
+        current.id != widget.playlistId ||
+        current.kind != widget.kind ||
+        current.name == trimmed) {
+      return;
+    }
+    final updated = CurrentOnlinePlaylistSelection(
+      source: current.source,
+      id: current.id,
+      kind: current.kind,
+      name: trimmed,
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final latest = ref.read(currentOnlinePlaylistSelectionProvider);
+      if (latest == null ||
+          latest.source != updated.source ||
+          latest.id != updated.id ||
+          latest.kind != updated.kind) {
+        return;
+      }
+      ref.read(currentOnlinePlaylistSelectionProvider.notifier).state = updated;
+    });
+  }
+
+  /// 歌单 / 榜单 / 艺人 / 专辑都一样：打开过就成为歌曲页的「当前歌单」。
+  void _rememberCurrentSelection() {
+    final selection = CurrentOnlinePlaylistSelection(
+      source: widget.source,
+      id: widget.playlistId,
+      kind: widget.kind,
+      name: _summary?.name,
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref.read(currentOnlinePlaylistSelectionProvider.notifier).state =
+          selection;
+    });
   }
 
   @override
@@ -140,7 +208,7 @@ class _OnlinePlaylistDetailPageState
       _closeBatch();
       _trackLimit = _savedTrackLimit;
       _lastPlaylist = null;
-      _closeSearch();
+      _searchController.clear();
       _summary =
           widget.summary ??
           ref.read(onlinePlaylistSummaryCacheProvider)[_identity];
@@ -150,6 +218,7 @@ class _OnlinePlaylistDetailPageState
       _summary = widget.summary;
     }
     _cacheSummary(_summary);
+    if (identityChanged) _rememberCurrentSelection();
   }
 
   void _cacheSummary(PlaylistSummary? summary) {
@@ -166,46 +235,16 @@ class _OnlinePlaylistDetailPageState
     _restoreToolbarAfterBatch(defer: true);
     _batchMode = false;
     _batchHistory?.remove();
-    _searchMode = false;
-    _searchHistory?.remove();
-    _searchFocusNode.dispose();
     _searchController.dispose();
     _scrollController.dispose();
     super.dispose();
-  }
-
-  void _openSearch() {
-    if (_searchMode || _batchMode) return;
-    setState(() => _searchMode = true);
-    _searchHistory = LocalHistoryEntry(
-      onRemove: () {
-        _searchHistory = null;
-        if (mounted && _searchMode) _closeSearch();
-      },
-    );
-    ModalRoute.of(context)?.addLocalHistoryEntry(_searchHistory!);
-  }
-
-  void _closeSearch() {
-    if (_searchHistory != null) {
-      _searchHistory!.remove();
-      return;
-    }
-    _searchFocusNode.unfocus();
-    _searchController.clear();
-    if (mounted) {
-      setState(() {
-        _searchMode = false;
-        _selectedTrackIds.clear();
-      });
-    }
   }
 
   String _trackKey(MusicInfo music) => '${music.source.code}:${music.id}';
 
   void _openBatch() {
     if (_batchMode || _visibleTracks.isEmpty) return;
-    _searchFocusNode.unfocus();
+    FocusManager.instance.primaryFocus?.unfocus();
     _toolbarVisibilityBeforeBatch ??= _shellToolbarController.state;
     _shellToolbarController.state = false;
     setState(() {
@@ -285,6 +324,97 @@ class _OnlinePlaylistDetailPageState
     return _playQueue(selection, queue.first);
   }
 
+  List<MusicInfo> _selectedVisibleTracks() => [
+    for (final music in _visibleTracks)
+      if (_selectedTrackIds.contains(_trackKey(music))) music,
+  ];
+
+  /// 批量操作的公共外壳：提交期间禁用头部按钮，成功后退出批量模式。
+  Future<void> _runBatchAction(
+    Future<bool> Function(List<MusicInfo> selected) action,
+  ) async {
+    if (_batchSubmitting) return;
+    final selected = _selectedVisibleTracks();
+    if (selected.isEmpty) return;
+    setState(() => _batchSubmitting = true);
+    var finished = false;
+    try {
+      finished = await action(selected);
+    } catch (error) {
+      if (mounted) {
+        showAppToast(context, '批量操作失败：$error', type: AppToastType.error);
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _batchSubmitting = false);
+        if (finished) _closeBatch();
+      }
+    }
+  }
+
+  Future<bool> _addSelectedToPlaylist(List<MusicInfo> selected) async {
+    final destination = await showPlaylistBrowserSheet(
+      context,
+      mode: PlaylistBrowserMode.addSongs,
+    );
+    if (!mounted || destination == null) return false;
+    const prefix = '/playlists/';
+    if (!destination.startsWith(prefix)) return false;
+    final playlistId = destination.substring(prefix.length);
+    final store = ref.read(localPlaylistsProvider.notifier);
+    final playlist = store.byId(playlistId);
+    if (playlist == null) {
+      showAppToast(context, '歌单不存在或已被删除', type: AppToastType.warning);
+      return false;
+    }
+    final added = await store.addMusics(playlistId, selected);
+    if (!mounted) return false;
+    showAppToast(
+      context,
+      added == 0
+          ? '所选歌曲已在「${playlist.name}」中'
+          : '已加入 $added 首歌曲到「${playlist.name}」',
+      type: added == 0 ? AppToastType.info : AppToastType.success,
+    );
+    return true;
+  }
+
+  Future<bool> _downloadSelected(
+    List<MusicInfo> selected, {
+    required String title,
+  }) async {
+    final progress = ref.read(downloadProgressProvider);
+    final musics = selected
+        .where((music) => !progress.isMusicBusy(music.id))
+        .toList(growable: false);
+    if (musics.isEmpty) {
+      showAppToast(context, '所选歌曲已在下载中', type: AppToastType.info);
+      return false;
+    }
+    final available = await ensureOnlineMusicSourcesAvailable(
+      context,
+      musics.map((music) => music.source),
+    );
+    if (!available || !mounted) return false;
+    final task = ref
+        .read(batchDownloadProvider.notifier)
+        .create(
+          musics: musics,
+          title: title,
+          quality: ref.read(settingsProvider).batchDownloadQuality,
+          skippedCount: selected.length - musics.length,
+        );
+    showAppToast(
+      context,
+      '已创建任务 ${task.id}：${task.items.length} 首'
+      '${task.skippedCount > 0 ? '，跳过 ${task.skippedCount} 首' : ''}'
+      '，可在下载页管理',
+      type: task.items.isEmpty ? AppToastType.warning : AppToastType.info,
+      duration: const Duration(seconds: 4),
+    );
+    return true;
+  }
+
   Widget _buildSearchTopBar(
     PlaylistInfo playlist,
     LocalPlaylist? saved, {
@@ -316,46 +446,27 @@ class _OnlinePlaylistDetailPageState
       titleOpacity: progress,
       showGradient: progress > 0,
       backdropOpacity: progress,
-      blurSigma: 24 * progress,
-      onBack: _searchMode ? _closeSearch : null,
-      titleContent: ExpandingHeaderSearch(
-        title: playlist.name,
-        titleOpacity: progress,
-        onImage: onImage,
-        controller: _searchController,
-        focusNode: _searchFocusNode,
-        // 飞行副本只显示收起的按钮，不能挂载同一个输入框焦点。
-        expanded: _searchMode && !forHero,
-        autoFocus: !forHero,
-        onOpen: _openSearch,
-        onClose: _closeSearch,
-        onChanged: (_) => setState(() => _selectedTrackIds.clear()),
-        hint: widget.kind == OnlineCollectionKind.artist
-            ? '搜索这位艺人的热门歌曲'
-            : '搜索${widget.kind.label}中的歌曲',
-        tooltip: '搜索${widget.kind.label}歌曲',
-        actions: [
-          if (saved != null && widget.kind == OnlineCollectionKind.playlist)
-            ImmersiveTopIconButton(
-              tooltip: '随机播放',
-              icon: Icons.shuffle_rounded,
-              onImage: onImage,
-              onPressed: saved.tracks.length < 2
-                  ? null
-                  : () => _shuffleSavedPlaylist(saved),
-            ),
-        ],
-      ),
+      // 与发现页进入的详情页保持一致：顶栏只有返回按钮，不放搜索按钮。
+      onBack: null,
+      actions: [
+        if (saved != null && widget.kind == OnlineCollectionKind.playlist)
+          ImmersiveTopIconButton(
+            tooltip: '随机播放',
+            icon: Icons.shuffle_rounded,
+            onImage: onImage,
+            onPressed: saved.tracks.length < 2
+                ? null
+                : () => _shuffleSavedPlaylist(saved),
+          ),
+      ],
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final carPadModeEnabled =
-        ref.watch(
-          settingsProvider.select((settings) => settings.carPadModeEnabled),
-        ) ||
-        CarDisplayLayout.wideOf(context);
+    // 排行榜/歌单/歌手详情固定用「封面信息在顶部」的沉浸式样式（不分栏），
+    // 歌曲竖屏 1 列、横屏 2 列。
+    const carPadModeEnabled = false;
     final detail = ref.watch(onlinePlaylistDetailProvider(_key));
     // 加载态与歌单共用同一棵树：数据到达时只换掉歌曲列表，头图 Hero、
     // 滚动视图和主题都原地保留，不整页重建。
@@ -369,6 +480,7 @@ class _OnlinePlaylistDetailPageState
     final loaded = detail.asData?.value;
     if (loaded != null) {
       _lastPlaylist = _withDiscoveryArtwork(loaded);
+      _syncCurrentSelectionName(_lastPlaylist!.name);
       // Restore the same cached range before PageStorage restores its offset.
       ref.read(onlinePlaylistTrackLimitCacheProvider)[_identity] = _trackLimit;
     }
@@ -435,8 +547,10 @@ class _OnlinePlaylistDetailPageState
       description: playlist.description?.trim().isNotEmpty == true
           ? playlist.description
           : summary.description,
-      playCount: playlist.playCount,
-      trackCount: playlist.trackCount,
+      // 部分平台（酷我/酷狗/QQ/咪咕）的详情接口没有播放量字段，进入详情后
+      // 会覆盖掉发现页摘要里已有的数字，表现为"闪一下就不见了"。这里回退。
+      playCount: playlist.playCount ?? summary.playCount,
+      trackCount: playlist.trackCount ?? summary.trackCount,
     );
   }
 
@@ -508,14 +622,9 @@ class _OnlinePlaylistDetailPageState
       widget.playlistId,
       kind: widget.kind,
     );
-    return PlaylistArtworkTheme(
-      artworkProvider: artworkProvider,
-      cacheKey: _onlineArtworkCacheKey(
-        widget.source,
-        widget.playlistId,
-        playlist.coverUrl,
-        kind: widget.kind,
-      ),
+    return playlistStatusBarRegion(
+      context,
+      // 竖屏与横屏统一：顶部导航条常驻，正文不再做沉浸式状态栏。
       immersiveStatusBar: !wide,
       child: Builder(
         builder: (context) {
@@ -530,6 +639,7 @@ class _OnlinePlaylistDetailPageState
               return PlaylistDetailActions(loading: true, padding: padding);
             }
             return PlaylistDetailActions(
+              playFocusNode: detailPlayAllFocus,
               playLabel: searching ? '播放结果' : '播放全部',
               onPlay: queue.isEmpty
                   ? null
@@ -553,6 +663,59 @@ class _OnlinePlaylistDetailPageState
               loadingMore ||
               (loadMoreError != null &&
                   playlist.tracks.length < playlist.totalTracks);
+          // 横屏（非分栏）下歌曲走两列：手机横过来时一行两首，纵向密度翻倍。
+          final landscape =
+              MediaQuery.orientationOf(context) == Orientation.landscape;
+          final twoColumnTracks = !wide && landscape;
+          // 横屏左右留白收紧到状态栏时间那条线以内，文字与按钮贴边显示。
+          // 横屏左右留白统一 40dp，竖屏 20dp。
+          final sidePad = landscape ? 40.0 : 20.0;
+          final listPad = landscape ? 40.0 : 12.0;
+          // 横屏启用左侧迷你播放器时，内容从播放器右侧两列之外开始，与列表页一致。
+          final listStart = landscape
+              ? contentLeftPadding(context)
+              : contentLeftPadding(context, portrait: listPad);
+
+          Widget trackCell(int index, {bool reverseActions = false}) {
+            if (!searching && !_batchMode) {
+              _requestMoreTracksIfNeeded(playlist, index);
+            }
+            final music = visibleTracks[index];
+            final entry = queue.where((item) {
+              final json = item.musicJson;
+              return json != null && json['id'] == music.id;
+            }).firstOrNull;
+            return Center(
+              child: ConstrainedBox(
+                constraints: CarDisplayLayout.contentConstraints(
+                  context,
+                  maxWidth: 900,
+                ),
+                // 歌曲行整体不再包 FocusableTap：详情页歌曲行只保留行尾
+                // 圆形操作按钮（播放/下载/添加到歌单）的焦点，整行只响应点击。
+                child: _OnlinePlaylistTrackTile(
+                  key: ValueKey(_trackKey(music)),
+                  music: music,
+                  reverseActions: reverseActions,
+                  batchMode: _batchMode,
+                  selected: _selectedTrackIds.contains(_trackKey(music)),
+                  onToggleSelected: _batchSubmitting
+                      ? null
+                      : () => _toggleSelection(music),
+                  onPlay: entry == null
+                      ? null
+                      : () => _playQueue(
+                          playbackPlaylist,
+                          entry,
+                          playMode: searching
+                              ? ref.read(settingsProvider).searchPlayMode
+                              : SearchPlayMode.replaceQueue,
+                        ),
+                ),
+              ),
+            );
+          }
+
           final trackSlivers = placeholder
               ? <Widget>[
                   SliverToBoxAdapter(
@@ -560,10 +723,13 @@ class _OnlinePlaylistDetailPageState
                   ),
                   SliverPadding(
                     padding: EdgeInsets.fromLTRB(
-                      12,
+                      listStart,
                       0,
-                      12,
-                      ShellBottomArea.contentPadding(context, 150),
+                      listPad,
+                      ShellBottomArea.contentPadding(
+                        context,
+                        landscape ? 104 : 150,
+                      ),
                     ),
                     sliver: prism.SliverPrismList(
                       itemCount: wide ? 8 : 5,
@@ -574,15 +740,12 @@ class _OnlinePlaylistDetailPageState
                   ),
                 ]
               : <Widget>[
-                  if (searching ||
-                      (_batchMode &&
-                          playlist.tracks.length < playlist.totalTracks))
+                  if (searching)
                     SliverToBoxAdapter(
                       child: CollectionSearchStatus(
-                        caption: searching
-                            ? '找到 ${visibleTracks.length} 首${playlist.tracks.length < playlist.totalTracks ? ' · 已搜索 ${playlist.tracks.length} / ${playlist.totalTracks} 首' : ''}'
-                            : '当前可选 ${playlist.tracks.length} / ${playlist.totalTracks} 首',
-                        actionLabel: searching ? '搜索全部' : '加载全部',
+                        caption:
+                            '找到 ${visibleTracks.length} 首${playlist.tracks.length < playlist.totalTracks ? ' · 已搜索 ${playlist.tracks.length} / ${playlist.totalTracks} 首' : ''}',
+                        actionLabel: '搜索全部',
                         loading: loadingMore,
                         onSearchAll:
                             !_batchSubmitting &&
@@ -601,20 +764,57 @@ class _OnlinePlaylistDetailPageState
                             : null,
                       ),
                     ),
-                  SliverToBoxAdapter(
-                    child: _PlaylistTracksHeading(
-                      count: visibleTracks.length,
-                      total: searching
-                          ? visibleTracks.length
-                          : playlist.totalTracks,
-                      title: widget.kind == OnlineCollectionKind.artist
-                          ? '热门歌曲'
-                          : '歌曲',
-                      onBatch: _batchMode || visibleTracks.isEmpty
-                          ? null
-                          : _openBatch,
+                  if (!wide)
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(
+                        contentLeftPadding(context, portrait: 14),
+                        0,
+                        contentSidePadding(context, portrait: 14),
+                        2,
+                      ),
+                      sliver: SliverToBoxAdapter(
+                        child: SongsListSummary(
+                          count: visibleTracks.length,
+                          totalCount:
+                              searching ||
+                                  playlist.tracks.length < playlist.totalTracks
+                              ? visibleTracks.length
+                              : playlist.totalTracks,
+                          searching: searching,
+                          sortMode: SongSortMode.added,
+                          ascending: true,
+                          batchMode: _batchMode,
+                          showBatchButton: false,
+                          batchCaption: _batchMode
+                              ? (searching
+                                    ? '当前可选 ${visibleTracks.length} 首'
+                                    : '当前可选 ${playlist.tracks.length} / ${playlist.totalTracks} 首')
+                              : null,
+                          onOpenSort: () {},
+                          onToggleBatch: null,
+                          showSort: false,
+                          collectionLabel:
+                              widget.kind == OnlineCollectionKind.artist
+                              ? '热门歌曲'
+                              : '歌曲',
+                        ),
+                      ),
+                    )
+                  else
+                    SliverToBoxAdapter(
+                      child: _PlaylistTracksHeading(
+                        count: visibleTracks.length,
+                        total: searching
+                            ? visibleTracks.length
+                            : playlist.totalTracks,
+                        title: widget.kind == OnlineCollectionKind.artist
+                            ? '热门歌曲'
+                            : '歌曲',
+                        onBatch: _batchMode || visibleTracks.isEmpty
+                            ? null
+                            : _openBatch,
+                      ),
                     ),
-                  ),
                   if (visibleTracks.isEmpty)
                     SliverFillRemaining(
                       hasScrollBody: false,
@@ -626,70 +826,60 @@ class _OnlinePlaylistDetailPageState
                         ),
                       ),
                     )
+                  else if (twoColumnTracks)
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(
+                        listStart,
+                        0,
+                        listPad,
+                        hasTrackFooter
+                            ? 0
+                            : _batchMode
+                            ? 12
+                            : ShellBottomArea.contentPadding(context, 104),
+                      ),
+                      sliver: SliverList.builder(
+                        itemCount: (visibleTracks.length + 1) ~/ 2,
+                        itemBuilder: (context, row) {
+                          final left = row * 2;
+                          final right = left + 1;
+                          return Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(child: trackCell(left)),
+                                  const SizedBox(width: 4),
+                                  Expanded(
+                                    child: right < visibleTracks.length
+                                        ? trackCell(right, reverseActions: true)
+                                        : const SizedBox.shrink(),
+                                  ),
+                                ],
+                              ),
+                              if (right < visibleTracks.length)
+                                const SongListDivider(),
+                            ],
+                          );
+                        },
+                      ),
+                    )
                   else
                     SliverPadding(
                       padding: EdgeInsets.fromLTRB(
-                        12,
+                        listPad,
                         0,
-                        12,
+                        listPad,
                         hasTrackFooter
                             ? 0
                             : _batchMode
                             ? 12
                             : 156,
                       ),
-                      sliver: prism.SliverPrismList(
+                      sliver: SliverList.separated(
                         itemCount: visibleTracks.length,
-                        estimatedItemExtent: 76,
-                        gap: 1,
-                        itemBuilder: (context, index) {
-                          if (!searching && !_batchMode) {
-                            _requestMoreTracksIfNeeded(playlist, index);
-                          }
-                          final music = visibleTracks[index];
-                          final entry = queue.where((item) {
-                            final json = item.musicJson;
-                            return json != null && json['id'] == music.id;
-                          }).firstOrNull;
-                          final tile = Center(
-                            child: ConstrainedBox(
-                              constraints: CarDisplayLayout.contentConstraints(
-                                context,
-                                maxWidth: 900,
-                              ),
-                              child: _OnlinePlaylistTrackTile(
-                                key: ValueKey(_trackKey(music)),
-                                music: music,
-                                batchMode: _batchMode,
-                                selected: _selectedTrackIds.contains(
-                                  _trackKey(music),
-                                ),
-                                onToggleSelected: _batchSubmitting
-                                    ? null
-                                    : () => _toggleSelection(music),
-                                onPlay: entry == null
-                                    ? null
-                                    : () => _playQueue(
-                                        playbackPlaylist,
-                                        entry,
-                                        replaceQueue: searching
-                                            ? ref
-                                                  .read(settingsProvider)
-                                                  .replaceQueueOnSearchPlay
-                                            : true,
-                                      ),
-                              ),
-                            ),
-                          );
-                          return Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              tile,
-                              if (index + 1 < visibleTracks.length)
-                                _trackListDivider(context, scheme),
-                            ],
-                          );
-                        },
+                        separatorBuilder: (_, _) => const SongListDivider(),
+                        itemBuilder: (context, index) => trackCell(index),
                       ),
                     ),
                   if (loadingMore)
@@ -705,19 +895,182 @@ class _OnlinePlaylistDetailPageState
                     ),
                 ];
 
+          Widget? landscapeBody;
+          // 竖屏与横屏统一：固定顶部行（返回 / 播放全部 / 收藏）+ 列表页布局。
+          if (!wide) {
+            final top = MediaQuery.viewPaddingOf(context).top;
+            final contentTop = top + portraitTopNavExtent + 52;
+            final favoriteLabel = local != null
+                ? '已收藏'
+                : widget.kind == OnlineCollectionKind.artist
+                ? '收藏歌曲'
+                : '收藏${widget.kind.label}';
+            final VoidCallback? onPlay = placeholder || queue.isEmpty
+                ? null
+                : () => _playQueue(playbackPlaylist, queue.first);
+            final VoidCallback? onFavorite = placeholder || _saving
+                ? null
+                : () => _toggleFavorite(playlist, local);
+            void goBack() {
+              if (context.canPop()) {
+                context.pop();
+                return;
+              }
+              context.go('/');
+            }
+
+            final ids = _visibleTracks.map(_trackKey).toSet();
+            final selectedCount = ids.where(_selectedTrackIds.contains).length;
+            final allSelected = ids.isNotEmpty && selectedCount == ids.length;
+            final Widget? trailing =
+                !_batchMode &&
+                    local != null &&
+                    widget.kind == OnlineCollectionKind.playlist &&
+                    !placeholder
+                ? ImmersiveTopIconButton(
+                    tooltip: '随机播放',
+                    icon: Icons.shuffle_rounded,
+                    onImage: false,
+                    onPressed: local.tracks.length < 2
+                        ? null
+                        : () => _shuffleSavedPlaylist(local),
+                  )
+                : null;
+            // 头部圆形操作按钮：与返回按钮同款 40dp 圆底，放在返回键那一行。
+            Widget batchAction({
+              required String tooltip,
+              required Widget icon,
+              required VoidCallback? onPressed,
+            }) => Padding(
+              padding: const EdgeInsets.only(left: 2),
+              child: SizedBox(
+                width: 40,
+                height: 44,
+                child: FocusableTap(
+                  borderRadius: pillBorderRadius,
+                  onTap: onPressed,
+                  child: ExcludeFocus(
+                    child: AppHeaderIconButton(
+                      tooltip: tooltip,
+                      icon: icon,
+                      onPressed: onPressed,
+                    ),
+                  ),
+                ),
+              ),
+            );
+            final canLoadAll =
+                !_batchSubmitting &&
+                !loadingMore &&
+                playlist.tracks.length < playlist.totalTracks;
+            void loadAllTracks() {
+              if (_trackLimit == playlist.totalTracks) {
+                ref.invalidate(onlinePlaylistDetailProvider(_key));
+              } else {
+                setState(() => _trackLimit = playlist.totalTracks);
+              }
+            }
+
+            final batchActions = <Widget>[
+              batchAction(
+                tooltip: '加入歌单',
+                icon: glyph.GlyphIcon(MusicActionGlyphs.playlistAdd, size: 24),
+                onPressed: _batchSubmitting || selectedTracks.isEmpty
+                    ? null
+                    : () => unawaited(_runBatchAction(_addSelectedToPlaylist)),
+              ),
+              batchAction(
+                tooltip: '下载选中',
+                icon: glyph.GlyphIcon(MusicActionGlyphs.download, size: 24),
+                onPressed: _batchSubmitting || selectedTracks.isEmpty
+                    ? null
+                    : () => unawaited(
+                        _runBatchAction(
+                          (selected) =>
+                              _downloadSelected(selected, title: title),
+                        ),
+                      ),
+              ),
+              batchAction(
+                tooltip: '播放选中',
+                icon: glyph.GlyphIcon(MusicActionGlyphs.playNext, size: 24),
+                onPressed: _batchSubmitting || selectedTracks.isEmpty
+                    ? null
+                    : () => unawaited(
+                        _runBatchAction(
+                          (selected) => _playSelected(playlist, selected),
+                        ),
+                      ),
+              ),
+              batchAction(
+                tooltip: '加载全部',
+                // 环形「加载中」图标，替代原来的向下箭头。
+                icon: const Icon(Icons.refresh_rounded, size: 24),
+                onPressed: canLoadAll ? loadAllTracks : null,
+              ),
+              batchAction(
+                tooltip: allSelected ? '取消全选' : '全选',
+                icon: glyph.GlyphIcon(
+                  allSelected
+                      ? glyph.AppGlyphs.deselect
+                      : glyph.AppGlyphs.selectAll,
+                  size: 24,
+                ),
+                onPressed: _batchSubmitting ? null : _toggleSelectAll,
+              ),
+            ];
+
+            final header = PlaylistDetailLandscapeHeader(
+              onBack: _batchMode
+                  ? (_batchSubmitting ? () {} : _closeBatch)
+                  : goBack,
+              batchMode: _batchMode,
+              selectedCount: selectedCount,
+              allSelected: allSelected,
+              onSelect: placeholder || _batchSubmitting || visibleTracks.isEmpty
+                  ? null
+                  : _openBatch,
+              batchActions: _batchMode ? batchActions : const <Widget>[],
+              loading: placeholder,
+              onPlay: onPlay,
+              playLabel: searching ? '播放结果' : '播放全部',
+              playFocusNode: detailPlayAllFocus,
+              showFavorite: true,
+              favoriteLabel: _saving
+                  ? (_removingFavorite ? '取消中' : '收藏中')
+                  : favoriteLabel,
+              onFavorite: onFavorite,
+              trailing: trailing,
+            );
+            landscapeBody = Stack(
+              fit: StackFit.expand,
+              children: [
+                AppScrollbar(
+                  controller: _scrollController,
+                  child: AppRefreshIndicator(
+                    onRefresh: refresh,
+                    child: CustomScrollView(
+                      controller: _scrollController,
+                      key: PageStorageKey(
+                        'online-${widget.kind.name}-detail-${widget.source.code}-${widget.playlistId}',
+                      ),
+                      physics: const AlwaysScrollableScrollPhysics(
+                        parent: BouncingScrollPhysics(),
+                      ),
+                      slivers: [
+                        SliverToBoxAdapter(child: SizedBox(height: contentTop)),
+                        ...trackSlivers,
+                      ],
+                    ),
+                  ),
+                ),
+                Positioned(left: 0, right: 0, top: 0, child: header),
+              ],
+            );
+          }
+
           return Scaffold(
             backgroundColor: scheme.surface,
-            bottomNavigationBar: _batchMode
-                ? OnlineCollectionBatchBar(
-                    title: playlist.name,
-                    selected: selectedTracks,
-                    onPlay: (selected) => _playSelected(playlist, selected),
-                    onFinished: _closeBatch,
-                    onSubmittingChanged: (value) {
-                      if (mounted) setState(() => _batchSubmitting = value);
-                    },
-                  )
-                : null,
             body: wide
                 ? PlaylistWideBody(
                     topBar: placeholder
@@ -752,70 +1105,79 @@ class _OnlinePlaylistDetailPageState
                       ),
                     ),
                   )
-                : ScrollingImmersivePlaylistBody(
-                    title: playlist.name.trim(),
-                    scrollStorageId: _identity,
-                    persistScrollOrigin: !placeholder,
-                    topBarBuilder: placeholder
-                        ? null
-                        : (context, onImage, statusBarOnImage, progress) =>
-                              _buildSearchTopBar(
-                                playbackPlaylist,
-                                local,
-                                onImage: onImage,
-                                statusBarOnImage: statusBarOnImage,
-                                progress: progress,
-                              ),
-                    child: AppScrollbar(
-                      controller: _scrollController,
-                      child: AppRefreshIndicator(
-                        onRefresh: refresh,
-                        child: CustomScrollView(
+                : landscapeBody ??
+                      ScrollingImmersivePlaylistBody(
+                        title: playlist.name.trim(),
+                        scrollStorageId: _identity,
+                        persistScrollOrigin: !placeholder,
+                        topBarBuilder: placeholder
+                            ? null
+                            : (context, onImage, statusBarOnImage, progress) =>
+                                  _buildSearchTopBar(
+                                    playbackPlaylist,
+                                    local,
+                                    onImage: onImage,
+                                    statusBarOnImage: statusBarOnImage,
+                                    progress: progress,
+                                  ),
+                        child: AppScrollbar(
                           controller: _scrollController,
-                          key: PageStorageKey(
-                            'online-${widget.kind.name}-${widget.source.code}-${widget.playlistId}',
+                          child: AppRefreshIndicator(
+                            onRefresh: refresh,
+                            child: CustomScrollView(
+                              controller: _scrollController,
+                              key: PageStorageKey(
+                                'online-${widget.kind.name}-${widget.source.code}-${widget.playlistId}',
+                              ),
+                              physics: const AlwaysScrollableScrollPhysics(
+                                parent: BouncingScrollPhysics(),
+                              ),
+                              slivers: [
+                                SliverToBoxAdapter(
+                                  child: ImmersivePlaylistHeader(
+                                    artworkProvider: artworkProvider,
+                                    artworkLoading: artworkLoading,
+                                    artworkHeroTag: heroTag,
+                                    topBar: placeholder
+                                        ? const ImmersivePlaylistTopBar(
+                                            title: '',
+                                          )
+                                        : _buildSearchTopBar(
+                                            playbackPlaylist,
+                                            local,
+                                            onImage: true,
+                                            statusBarOnImage: true,
+                                            progress: 0,
+                                            forHero: true,
+                                          ),
+                                    showTopBar: false,
+                                  ),
+                                ),
+                                SliverToBoxAdapter(
+                                  child: PlaylistDetailInfo(
+                                    title: title,
+                                    metadata: metadata,
+                                    description: playlist.description,
+                                    descriptionLoading: descriptionLoading,
+                                    padding: EdgeInsets.fromLTRB(
+                                      sidePad,
+                                      landscape ? 8 : 6,
+                                      sidePad,
+                                      6,
+                                    ),
+                                  ),
+                                ),
+                                SliverToBoxAdapter(
+                                  child: actionsWith(
+                                    EdgeInsets.fromLTRB(sidePad, 2, sidePad, 8),
+                                  ),
+                                ),
+                                ...trackSlivers,
+                              ],
+                            ),
                           ),
-                          physics: const AlwaysScrollableScrollPhysics(
-                            parent: BouncingScrollPhysics(),
-                          ),
-                          slivers: [
-                            SliverToBoxAdapter(
-                              child: ImmersivePlaylistHeader(
-                                artworkProvider: artworkProvider,
-                                artworkLoading: artworkLoading,
-                                artworkHeroTag: heroTag,
-                                topBar: placeholder
-                                    ? const ImmersivePlaylistTopBar(title: '')
-                                    : _buildSearchTopBar(
-                                        playbackPlaylist,
-                                        local,
-                                        onImage: true,
-                                        statusBarOnImage: true,
-                                        progress: 0,
-                                        forHero: true,
-                                      ),
-                                showTopBar: false,
-                              ),
-                            ),
-                            SliverToBoxAdapter(
-                              child: PlaylistDetailInfo(
-                                title: title,
-                                metadata: metadata,
-                                description: playlist.description,
-                                descriptionLoading: descriptionLoading,
-                              ),
-                            ),
-                            SliverToBoxAdapter(
-                              child: actionsWith(
-                                const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                              ),
-                            ),
-                            ...trackSlivers,
-                          ],
                         ),
                       ),
-                    ),
-                  ),
           );
         },
       ),
@@ -841,7 +1203,7 @@ class _OnlinePlaylistDetailPageState
   Future<bool> _playQueue(
     PlaylistInfo playlist,
     DownloadHistoryEntry selectedEntry, {
-    bool replaceQueue = true,
+    SearchPlayMode playMode = SearchPlayMode.replaceQueue,
   }) async {
     final available = await ensureQueueEntryMusicSourceAvailable(
       context,
@@ -853,13 +1215,31 @@ class _OnlinePlaylistDetailPageState
     final entry = _matchingQueueEntry(queue, selectedEntry);
     if (entry == null) return false;
     final player = ref.read(playerControllerProvider.notifier);
-    if (!replaceQueue) {
-      await player.playSingleQueueEntry(entry);
-      return true;
+    switch (playMode) {
+      case SearchPlayMode.insertToQueue:
+        await player.insertAfterCurrentAndPlay(entry);
+        return true;
+      case SearchPlayMode.playSingle:
+        await player.playSingleQueueEntry(entry);
+        return true;
+      case SearchPlayMode.replaceQueue:
+        break;
     }
     final api = ref.read(musicApiProvider);
 
-    final playback = player.playFromPlaylistQueue(entry, queue);
+    // 在线歌单/榜单/艺人/专辑的队列必须带上队列歌单 ID：歌曲页「当前歌单」、
+    // 全量补齐（加载上限）与「定位当前音乐」都靠它确认正在播放的队列属于
+    // 哪一份在线歌单；漏传会让 queuePlaylistId 变成 null。
+    final queueId = onlinePlaylistQueueId(
+      playlist.source,
+      playlist.id,
+      widget.kind,
+    );
+    final playback = player.playFromPlaylistQueue(
+      entry,
+      queue,
+      playlistId: queueId,
+    );
     if (playlist.tracks.length < playlist.totalTracks) {
       unawaited(
         _expandOnlinePlaylistQueue(
@@ -868,6 +1248,21 @@ class _OnlinePlaylistDetailPageState
           playlist: playlist,
           kind: widget.kind,
           initialQueue: queue,
+          onExpanded: (trackCount) {
+            if (!mounted) return;
+            final identity = (
+              source: playlist.source,
+              id: playlist.id,
+              kind: widget.kind,
+            );
+            final cached =
+                ref.read(onlinePlaylistTrackLimitCacheProvider)[identity] ?? 0;
+            if (trackCount > cached) {
+              ref.read(onlinePlaylistTrackLimitCacheProvider)[identity] =
+                  trackCount;
+            }
+            ref.read(currentPlaylistFullLoadRevisionProvider.notifier).state++;
+          },
         ),
       );
     }
@@ -969,10 +1364,12 @@ class _OnlinePlaylistTrackTile extends ConsumerStatefulWidget {
     required this.batchMode,
     required this.selected,
     required this.onToggleSelected,
+    this.reverseActions = false,
   });
 
   final MusicInfo music;
   final VoidCallback? onPlay;
+  final bool reverseActions;
   final bool batchMode;
   final bool selected;
   final VoidCallback? onToggleSelected;
@@ -1025,6 +1422,8 @@ class _OnlinePlaylistTrackTileState
       onDownload: () => showQualityPickerSheet(context, widget.music),
       onAddToPlaylist: () => showAddMusicToPlaylist(context, ref, widget.music),
       onPlay: widget.onPlay ?? () {},
+      onPlayAction: widget.onPlay,
+      reverseActions: widget.reverseActions,
     );
   }
 }
@@ -1086,14 +1485,8 @@ class _DetailError extends StatelessWidget {
         ),
       ),
     );
-    return PlaylistArtworkTheme(
-      artworkProvider: artworkProvider,
-      cacheKey: _onlineArtworkCacheKey(
-        source,
-        playlistId,
-        item?.coverUrl,
-        kind: kind,
-      ),
+    return playlistStatusBarRegion(
+      context,
       immersiveStatusBar: !wide,
       child: Builder(
         builder: (context) {
@@ -1194,8 +1587,15 @@ class _PlaylistTracksHeading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final landscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+      padding: EdgeInsets.fromLTRB(
+        landscape ? contentLeftPadding(context) : 16,
+        16,
+        landscape ? 40 : 16,
+        8,
+      ),
       child: Center(
         child: ConstrainedBox(
           constraints: CarDisplayLayout.contentConstraints(
@@ -1216,15 +1616,21 @@ class _PlaylistTracksHeading extends StatelessWidget {
                   ),
                 ),
                 if (onBatch != null)
-                  IconButton(
-                    tooltip: '批量操作',
-                    onPressed: onBatch,
-                    style: IconButton.styleFrom(
-                      foregroundColor: Theme.of(
-                        context,
-                      ).colorScheme.onSurfaceVariant,
+                  FocusableTap(
+                    borderRadius: BorderRadius.circular(appRectRadius),
+                    onTap: onBatch,
+                    child: ExcludeFocus(
+                      child: IconButton(
+                        tooltip: '批量操作',
+                        onPressed: onBatch,
+                        style: IconButton.styleFrom(
+                          foregroundColor: Theme.of(
+                            context,
+                          ).colorScheme.onSurfaceVariant,
+                        ),
+                        icon: const Icon(Icons.checklist_rounded, size: 21),
+                      ),
                     ),
-                    icon: const Icon(Icons.checklist_rounded, size: 21),
                   ),
               ],
             ),
@@ -1326,7 +1732,9 @@ class _DetailTrackSkeleton extends StatelessWidget {
             child: Row(
               children: [
                 const ClipRRect(
-                  borderRadius: BorderRadius.all(Radius.circular(8)),
+                  borderRadius: BorderRadius.all(
+                    Radius.circular(kPillCornerRadius),
+                  ),
                   child: SizedBox.square(
                     dimension: 44,
                     child: CoverLoadingSkeleton(),
@@ -1344,7 +1752,9 @@ class _DetailTrackSkeleton extends StatelessWidget {
                           height: 12,
                           decoration: BoxDecoration(
                             color: scheme.surfaceContainerHighest,
-                            borderRadius: BorderRadius.circular(6),
+                            borderRadius: BorderRadius.circular(
+                              kPillCornerRadius,
+                            ),
                           ),
                         ),
                       ),
@@ -1355,7 +1765,9 @@ class _DetailTrackSkeleton extends StatelessWidget {
                           height: 9,
                           decoration: BoxDecoration(
                             color: scheme.surfaceContainerHigh,
-                            borderRadius: BorderRadius.circular(5),
+                            borderRadius: BorderRadius.circular(
+                              kPillCornerRadius,
+                            ),
                           ),
                         ),
                       ),
@@ -1372,19 +1784,6 @@ class _DetailTrackSkeleton extends StatelessWidget {
   }
 }
 
-Widget _trackListDivider(BuildContext context, ColorScheme scheme) {
-  return Center(
-    child: ConstrainedBox(
-      constraints: CarDisplayLayout.contentConstraints(context, maxWidth: 900),
-      child: Divider(
-        height: 1,
-        indent: 56,
-        color: scheme.outlineVariant.withValues(alpha: 0.35),
-      ),
-    ),
-  );
-}
-
 String _summaryMetadata(PlaylistSummary summary) {
   return [
     summary.source.label,
@@ -1392,16 +1791,6 @@ String _summaryMetadata(PlaylistSummary summary) {
     if (summary.trackCount != null) '${summary.trackCount} 首',
     if (summary.playCount != null) '${_compactCount(summary.playCount!)} 次播放',
   ].join(' · ');
-}
-
-String _onlineArtworkCacheKey(
-  MusicSource source,
-  String playlistId,
-  String? coverUrl, {
-  OnlineCollectionKind kind = OnlineCollectionKind.playlist,
-}) {
-  return 'online:${kind.name}:${source.code}:$playlistId:'
-      '${coverUrl?.trim() ?? ''}';
 }
 
 List<DownloadHistoryEntry> _onlinePlaylistQueue(
@@ -1439,6 +1828,7 @@ Future<void> _expandOnlinePlaylistQueue({
   required PlaylistInfo playlist,
   required OnlineCollectionKind kind,
   required List<DownloadHistoryEntry> initialQueue,
+  void Function(int trackCount)? onExpanded,
 }) async {
   try {
     final fullPlaylist = await api.getCollection(
@@ -1447,10 +1837,11 @@ Future<void> _expandOnlinePlaylistQueue({
       kind: kind,
     );
     final fullQueue = _onlinePlaylistQueue(fullPlaylist, kind: kind);
-    player.expandPlaylistQueue(
+    final expanded = player.expandPlaylistQueue(
       expectedQueue: initialQueue,
       expandedQueue: fullQueue,
     );
+    if (expanded) onExpanded?.call(fullPlaylist.tracks.length);
   } catch (error) {
     await AppLogger.write(
       'player',

@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../theme/app_theme.dart';
+import 'focusable_tap.dart';
 import 'widgets/app_navigation_button.dart';
+import './app_corner.dart';
 
 /// All app sheets share Prism's scrolling, drag gestures and stacked motion.
 Future<T?> showAppSheet<T>({
@@ -121,6 +123,7 @@ class AppSheetLayout extends StatelessWidget {
     this.leading,
     this.onClose,
     this.centerTitle = false,
+    this.fitsContent,
   });
 
   final String title;
@@ -132,9 +135,13 @@ class AppSheetLayout extends StatelessWidget {
   final VoidCallback? onClose;
   final bool centerTitle;
 
+  /// 显式指定是否按内容高度收缩；悬浮窗口里没有 Sheet 的 Scope，可直接传 true。
+  final bool? fitsContent;
+
   @override
   Widget build(BuildContext context) {
     final fitsContent =
+        this.fitsContent ??
         context
             .dependOnInheritedWidgetOfExactType<prism.SheetOverhangScope>()
             ?.fitsContent ??
@@ -147,9 +154,14 @@ class AppSheetLayout extends StatelessWidget {
         children: [
           if (centerTitle) ...[
             prism.AppBar(
-              leading: AppNavigationButton.close(
+              // 电视遥控：关闭键也可被方向键选中。
+              leading: TvButtonFocus(
+                borderRadius: BorderRadius.circular(kPillCornerRadius),
                 onPressed: onClose ?? () => Navigator.of(context).maybePop(),
-                size: prism.TonalButtonSize.section,
+                child: AppNavigationButton.close(
+                  onPressed: onClose ?? () => Navigator.of(context).maybePop(),
+                  size: prism.TonalButtonSize.section,
+                ),
               ),
               title: Text(title),
               centerTitle: true,
@@ -214,9 +226,14 @@ class AppSheetLayout extends StatelessWidget {
                     ),
                   ),
                   ?trailing,
-                  AppNavigationButton.close(
+                  TvButtonFocus(
+                    borderRadius: BorderRadius.circular(kPillCornerRadius),
                     onPressed:
                         onClose ?? () => Navigator.of(context).maybePop(),
+                    child: AppNavigationButton.close(
+                      onPressed:
+                          onClose ?? () => Navigator.of(context).maybePop(),
+                    ),
                   ),
                 ],
               ),

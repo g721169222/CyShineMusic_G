@@ -3,11 +3,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 
+import '../../core/device/device_profile.dart';
 import '../../core/services/saf_storage.dart';
 import '../../core/services/local_audio_source.dart';
 import '../../core/ui/app_toast.dart';
+import '../../core/ui/discovery_focus.dart';
 import '../../core/ui/animated_empty_state.dart';
 import '../../core/ui/configurable_m3e_progress.dart';
+import '../../core/ui/content_padding.dart';
 import '../../core/ui/cover_image_source.dart';
 import '../../theme/app_motion.dart';
 import '../player/player_controller.dart';
@@ -17,6 +20,10 @@ import 'download_history_store.dart';
 import 'download_progress.dart';
 import 'widgets/batch_download_tasks_sheet.dart';
 import '../shell/widgets/scrolling_page_header.dart';
+import '../shell/shell_bottom_area.dart';
+import '../settings/widgets/settings_action.dart';
+import '../../core/ui/app_corner.dart';
+import '../../core/ui/car_display_layout.dart';
 
 class DownloadHistoryPage extends ConsumerStatefulWidget {
   const DownloadHistoryPage({super.key});
@@ -27,6 +34,44 @@ class DownloadHistoryPage extends ConsumerStatefulWidget {
 }
 
 class _DownloadHistoryPageState extends ConsumerState<DownloadHistoryPage> {
+  final FocusNode _firstActionFocus = FocusNode(
+    debugLabel: 'download-history-first-action',
+  );
+  bool _wantsInitialFocus = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 三级页进入后首焦点落到顶部「全部任务」按钮；下载列表异步变化也不会
+    // 让焦点停在空处。返回时由路由焦点观察者恢复到入口「下载历史」格子。
+    if (settingsThirdPageFocusRequested) {
+      settingsThirdPageFocusRequested = false;
+      _wantsInitialFocus = true;
+    }
+  }
+
+  @override
+  void dispose() {
+    _firstActionFocus.dispose();
+    super.dispose();
+  }
+
+  bool get _isTv => DeviceKindScope.maybeOf(context) == DeviceKind.tv;
+
+  void _restoreFocusAfterListChange() {
+    if (!_isTv) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final focus = FocusManager.instance.primaryFocus;
+      if (focus == null ||
+          focus is FocusScopeNode ||
+          focus.context == null ||
+          !focus.canRequestFocus) {
+        _firstActionFocus.requestFocus();
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final progress = ref.watch(downloadProgressProvider);
@@ -41,8 +86,24 @@ class _DownloadHistoryPageState extends ConsumerState<DownloadHistoryPage> {
         .toList(growable: false)
         .reversed
         .toList(growable: false);
+    final left = contentLeftPadding(context, portrait: 16);
+    final side = contentSidePadding(context, portrait: 16);
+    // 与设置二级/三级页统一：内容限制在 640 宽内居中，横屏左侧播放器占用
+    // 的两列之外也不铺满整屏。
+    Widget centered(Widget child) => Center(
+      child: ConstrainedBox(
+        constraints: CarDisplayLayout.contentConstraints(
+          context,
+          maxWidth: 640,
+        ),
+        child: child,
+      ),
+    );
+    final bottomPadding = ShellBottomArea.contentPadding(context, 126);
 
     return Scaffold(
+      // 与设置一级页统一底色。
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: CustomScrollView(
         key: const PageStorageKey('downloads-scroll'),
         physics: const BouncingScrollPhysics(
@@ -50,68 +111,88 @@ class _DownloadHistoryPageState extends ConsumerState<DownloadHistoryPage> {
         ),
         slivers: [
           const SliverToBoxAdapter(child: ScrollHeaderSpacer()),
-          const SliverPadding(
-            padding: EdgeInsets.fromLTRB(16, 4, 16, 0),
+          // 三级设置页首行「返回上级」格子，与音源管理、扫码导入等三级页一致。
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(left, 0, side, 0),
             sliver: SliverToBoxAdapter(
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: BatchDownloadTasksButton(),
+              child: centered(const SettingsGroup(back: true, children: [])),
+            ),
+          ),
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(left, 4, side, 0),
+            sliver: SliverToBoxAdapter(
+              child: centered(
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: BatchDownloadTasksButton(
+                    focusNode: _firstActionFocus,
+                    autofocus: _wantsInitialFocus || _isTv,
+                  ),
+                ),
               ),
             ),
           ),
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            padding: EdgeInsets.fromLTRB(left, 8, side, 0),
             sliver: SliverToBoxAdapter(
-              child: _SectionHeader(
-                title: '进行中',
-                count: busyTasks.length,
-                actionLabel: finishedTasks.isEmpty ? null : '清理队列',
-                onAction: finishedTasks.isEmpty
-                    ? null
-                    : () => ref
-                          .read(downloadProgressProvider.notifier)
-                          .clearFinished(),
+              child: centered(
+                _SectionHeader(
+                  title: '进行中',
+                  count: busyTasks.length,
+                  actionLabel: finishedTasks.isEmpty ? null : '清理队列',
+                  onAction: finishedTasks.isEmpty
+                      ? null
+                      : () => ref
+                            .read(downloadProgressProvider.notifier)
+                            .clearFinished(),
+                ),
               ),
             ),
           ),
           if (busyTasks.isEmpty)
-            const SliverPadding(
-              padding: EdgeInsets.fromLTRB(16, 10, 16, 0),
-              sliver: SliverToBoxAdapter(child: _EmptyDownloads()),
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(left, 10, side, 0),
+              sliver: SliverToBoxAdapter(
+                child: centered(const _EmptyDownloads()),
+              ),
             )
           else
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+              padding: EdgeInsets.fromLTRB(left, 10, side, 0),
               sliver: SliverList.separated(
                 itemCount: busyTasks.length,
                 separatorBuilder: (_, _) => const SizedBox(height: 10),
                 itemBuilder: (context, index) {
                   return _AnimatedListItem(
                     index: index,
-                    child: _TaskCard(task: busyTasks[index]),
+                    child: centered(_TaskCard(task: busyTasks[index])),
                   );
                 },
               ),
             ),
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 22, 16, 0),
+            padding: EdgeInsets.fromLTRB(left, 22, side, 0),
             sliver: SliverToBoxAdapter(
-              child: _SectionHeader(
-                title: '歌曲列表',
-                count: history.length,
-                actionLabel: history.isEmpty ? null : '清空',
-                onAction: history.isEmpty ? null : _confirmClear,
+              child: centered(
+                _SectionHeader(
+                  title: '歌曲列表',
+                  count: history.length,
+                  actionLabel: history.isEmpty ? null : '清空',
+                  onAction: history.isEmpty ? null : _confirmClear,
+                ),
               ),
             ),
           ),
           if (history.isEmpty)
-            const SliverPadding(
-              padding: EdgeInsets.fromLTRB(16, 10, 16, 24),
-              sliver: SliverToBoxAdapter(child: _EmptyHistory()),
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(left, 10, side, bottomPadding),
+              sliver: SliverToBoxAdapter(
+                child: centered(const _EmptyHistory()),
+              ),
             )
           else
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
+              padding: EdgeInsets.fromLTRB(left, 10, side, bottomPadding),
               sliver: SlidableAutoCloseBehavior(
                 child: SliverList.separated(
                   itemCount: history.length,
@@ -120,13 +201,15 @@ class _DownloadHistoryPageState extends ConsumerState<DownloadHistoryPage> {
                     final entry = history[index];
                     return _AnimatedListItem(
                       index: index,
-                      child: _HistoryTile(
-                        key: ValueKey(entry.id),
-                        entry: entry,
-                        onPlay: entry.savedPath == null
-                            ? null
-                            : () => _play(entry),
-                        onRemove: () => _confirmRemove(entry),
+                      child: centered(
+                        _HistoryTile(
+                          key: ValueKey(entry.id),
+                          entry: entry,
+                          onPlay: entry.savedPath == null
+                              ? null
+                              : () => _play(entry),
+                          onRemove: () => _confirmRemove(entry),
+                        ),
                       ),
                     );
                   },
@@ -171,6 +254,7 @@ class _DownloadHistoryPageState extends ConsumerState<DownloadHistoryPage> {
     await ref.read(downloadHistoryProvider.notifier).clear();
     if (!mounted) return;
     showAppToast(context, '下载记录已清空', type: AppToastType.success);
+    _restoreFocusAfterListChange();
   }
 
   Future<void> _confirmRemove(DownloadHistoryEntry entry) async {
@@ -247,6 +331,7 @@ class _DownloadHistoryPageState extends ConsumerState<DownloadHistoryPage> {
       fileDeleted ? '记录和文件已删除' : '下载记录已删除',
       type: AppToastType.success,
     );
+    _restoreFocusAfterListChange();
   }
 }
 
@@ -281,7 +366,7 @@ class _SectionHeader extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
           decoration: BoxDecoration(
             color: scheme.surfaceContainerHigh,
-            borderRadius: BorderRadius.circular(999),
+            borderRadius: BorderRadius.circular(kPillCornerRadius),
           ),
           child: Text(
             '$count',
@@ -317,7 +402,7 @@ class _TaskCard extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: scheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(26),
+        borderRadius: BorderRadius.circular(appRectRadius),
         border: Border.all(
           color: scheme.outlineVariant.withValues(alpha: 0.62),
         ),
@@ -461,7 +546,7 @@ class _PercentPill extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(kPillCornerRadius),
       ),
       child: Text(
         label,
@@ -491,7 +576,7 @@ class _HistoryTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return ClipRRect(
-      borderRadius: BorderRadius.circular(24),
+      borderRadius: BorderRadius.circular(appRectRadius),
       child: Slidable(
         key: ValueKey('history-${entry.id}'),
         groupTag: 'download-history',
@@ -499,12 +584,14 @@ class _HistoryTile extends StatelessWidget {
           motion: const BehindMotion(),
           extentRatio: 0.28,
           children: [
-            SlidableAction(
-              onPressed: (_) => onRemove(),
-              backgroundColor: scheme.error,
-              foregroundColor: scheme.onError,
-              icon: Icons.delete_outline_rounded,
-              label: '删除',
+            ExcludeFocus(
+              child: SlidableAction(
+                onPressed: (_) => onRemove(),
+                backgroundColor: scheme.error,
+                foregroundColor: scheme.onError,
+                icon: Icons.delete_outline_rounded,
+                label: '删除',
+              ),
             ),
           ],
         ),
@@ -532,6 +619,7 @@ class _HistoryTileContent extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       child: InkWell(
+        canRequestFocus: false,
         onTap: entry.isCompleted ? onPlay : null,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
@@ -610,7 +698,7 @@ class _HistoryCover extends StatelessWidget {
         color: entry.isCompleted
             ? scheme.surfaceContainerHighest
             : scheme.errorContainer,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(appRectRadius),
       ),
       child: Icon(
         entry.isCompleted
@@ -622,7 +710,7 @@ class _HistoryCover extends StatelessWidget {
     final url = CoverImageSource.normalizeUrl(entry.picUrl, size: 300);
     if (url == null || url.isEmpty) return placeholder;
     return ClipRRect(
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(appRectRadius),
       child: CachedNetworkImage(
         imageUrl: url,
         httpHeaders: CoverImageSource.headersFor(url),

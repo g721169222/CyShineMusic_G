@@ -73,6 +73,8 @@ class BassPlayerPlugin :
     }
     private fun grooveShiftDuration(): Long? = grooveShift.duration()
     private var initialized = false
+    // Backend that actually initialized BASS; used when the output device is reinitialized.
+    private var activeOutputBackend = OUTPUT_BACKEND
     private var stream = 0
     private var sourceDescriptor: ParcelFileDescriptor? = null
     private var remoteSource = false
@@ -323,9 +325,25 @@ class BassPlayerPlugin :
         setConfig(BASS.BASS_CONFIG_NET_PREBUF, NETWORK_PREBUFFER_PERCENT, "network prebuffer")
 
         // Both output backends share the same BASS decoding and EQ chain.
-        if (!BASS.BASS_Init(-1, 44_100, OUTPUT_BACKEND.initFlags)) {
-            fail("initialize output")
+        // Prefer AudioTrack, but fall back to BASS's default backend (AAudio on
+        // Android 8.1+, OpenSL ES on older devices) when AudioTrack cannot be
+        // opened — some Android TV boxes only expose audio through that path.
+        val backends = listOf(OUTPUT_BACKEND, OutputBackend.AAUDIO).distinct()
+        var initializedBackend: OutputBackend? = null
+        var initError = 0
+        for (backend in backends) {
+            if (BASS.BASS_Init(-1, 44_100, backend.initFlags)) {
+                initializedBackend = backend
+                break
+            }
+            initError = BASS.BASS_ErrorGetCode()
+            Log.w(TAG, "BASS_Init with ${backend.name} failed (bassCode=$initError)")
         }
+        val backend = initializedBackend
+        if (backend == null) {
+            throw BassFailure(initError, "initialize output", errorMessage(initError))
+        }
+        activeOutputBackend = backend
         BASS.BASS_Start()
         initialized = true
         try {
@@ -339,7 +357,7 @@ class BassPlayerPlugin :
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "CyShineMusic:BassPlayback")
             .apply { setReferenceCounted(false) }
         processingState = STATE_IDLE
-        Log.i(TAG, "Initialized BASS $bassVersion, BASS_FX $bassFxVersion, formats=$pluginVersions")
+        Log.i(TAG, "Initialized BASS $bassVersion, BASS_FX $bassFxVersion, backend=${activeOutputBackend.name}, formats=$pluginVersions")
         logOutputState("initialize")
         emitSnapshot()
         return engineInfo()
@@ -685,7 +703,7 @@ class BassPlayerPlugin :
             val currentDevice = BASS.BASS_GetDevice()
             val reinitDevice = if (currentDevice >= 0) currentDevice else -1
             Log.w(TAG, "Attempting BASS device reinit on device $reinitDevice")
-            if (BASS.BASS_Init(reinitDevice, 44_100, BASS.BASS_DEVICE_REINIT or OUTPUT_BACKEND.initFlags)) {
+            if (BASS.BASS_Init(reinitDevice, 44_100, BASS.BASS_DEVICE_REINIT or activeOutputBackend.initFlags)) {
                 BASS.BASS_Start()
                 if (BASS.BASS_ChannelPlay(channel, false)) return true
             }

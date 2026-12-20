@@ -41,7 +41,7 @@ void main() {
         addTearDown(harness.dispose);
         harness.resolver.highestQuality = Quality.flac;
 
-        await harness.controller.playFromMusic(_qishuiMusic());
+        await harness.controller.playFromMusic(_fallbackMusic());
 
         expect(harness.resolver.requestedQualities, [Quality.flac]);
         expect(
@@ -67,7 +67,7 @@ void main() {
       harness.resolver.highestQuality = Quality.flac;
 
       await harness.controller.playFromMusic(
-        _qishuiMusic(),
+        _fallbackMusic(),
         quality: Quality.k320,
       );
 
@@ -82,7 +82,7 @@ void main() {
           .read(settingsProvider.notifier)
           .setOnlinePlaybackQuality(OnlinePlaybackQuality.high);
 
-      await harness.controller.playFromMusic(_qishuiMusic());
+      await harness.controller.playFromMusic(_fallbackMusic());
 
       expect(harness.resolver.requestedQualities, [Quality.k320]);
       expect(harness.resolver.highestQualityRequests, isEmpty);
@@ -94,7 +94,7 @@ void main() {
       final pendingQuality = Completer<Quality>();
       harness.resolver.highestQualityResponses['qs-test'] = pendingQuality;
 
-      final first = harness.controller.playFromMusic(_qishuiMusic());
+      final first = harness.controller.playFromMusic(_fallbackMusic());
       await _waitUntil(
         () => harness.resolver.highestQualityRequests.contains('qs-test'),
       );
@@ -625,95 +625,6 @@ void main() {
     expect(state.track?.remoteUrl, 'https://audio.test/second.mp3');
   });
 
-  test(
-    'sleep timer pauses without losing the track or restarting a paused song',
-    () async {
-      final harness = await _Harness.create(loadFailures: 0);
-      addTearDown(harness.dispose);
-      await harness.controller.playFromMusic(_music());
-      await harness.controller.seek(const Duration(seconds: 23));
-      final track = harness.container.read(playerControllerProvider).track;
-
-      await harness.controller.pauseForSleepTimer();
-      expect(harness.audio.playing, isFalse);
-      expect(harness.audio.position, const Duration(seconds: 23));
-      expect(harness.container.read(playerControllerProvider).track, track);
-      await harness.controller.pauseForSleepTimer();
-      expect(harness.audio.playCount, 1);
-      expect(harness.audio.playing, isFalse);
-
-      await harness.controller.toggle();
-      expect(harness.audio.playing, isTrue);
-    },
-  );
-
-  test('sleep timer prevents a pending load from autoplaying', () async {
-    final harness = await _Harness.create(loadFailures: 0);
-    addTearDown(harness.dispose);
-    final gate = Completer<void>();
-    harness.audio.loadGate = gate;
-    final loading = harness.controller.playFromMusic(_music());
-    await _waitUntil(() => harness.audio.loadedUris.isNotEmpty);
-
-    await harness.controller.pauseForSleepTimer();
-    gate.complete();
-    await loading;
-    final state = harness.container.read(playerControllerProvider);
-    expect(state.loading, isFalse);
-    expect(state.track, isNotNull);
-    expect(state.playing, isFalse);
-    expect(harness.audio.playCount, 0);
-
-    await harness.controller.toggle();
-    expect(harness.audio.playCount, 1);
-  });
-
-  test(
-    'sleep timer blocks late completion and errors until playback resumes',
-    () async {
-      final harness = await _Harness.create(loadFailures: 0);
-      addTearDown(harness.dispose);
-      await harness.controller.playFromMusic(_music());
-      await harness.audio.setRepeatMode(AudioServiceRepeatMode.one);
-      await harness.controller.pauseForSleepTimer();
-      harness.audio.emitPlaybackState(bass.BassProcessingState.completed);
-      harness.audio.emitError(
-        const bass.BassPlayerException(code: 2, message: 'late error'),
-      );
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-      expect(harness.audio.playCount, 1);
-      expect(harness.audio.loadedUris, hasLength(1));
-
-      await harness.controller.toggle();
-      harness.audio.emitPlaybackState(bass.BassProcessingState.buffering);
-      harness.audio.emitPlaybackState(bass.BassProcessingState.ready);
-      harness.audio.emitPlaybackState(bass.BassProcessingState.completed);
-      await _waitUntil(() => harness.audio.playCount == 3);
-    },
-  );
-
-  test(
-    'sleep timer prevents an in-flight stall recovery from resuming',
-    () async {
-      final harness = await _Harness.create(
-        loadFailures: 0,
-        stallRecoveryDelay: const Duration(milliseconds: 20),
-      );
-      addTearDown(harness.dispose);
-      await harness.controller.playFromMusic(_music());
-      final gate = Completer<void>();
-      harness.audio.pauseGate = gate;
-      harness.audio.emitPlaybackState(bass.BassProcessingState.buffering);
-      await _waitUntil(() => harness.audio.pauseCount == 1);
-      harness.audio.pauseGate = null;
-      await harness.controller.pauseForSleepTimer();
-      gate.complete();
-      await Future<void>.delayed(const Duration(milliseconds: 30));
-      expect(harness.audio.playCount, 1);
-      expect(harness.audio.playing, isFalse);
-    },
-  );
-
   test('network failures are told apart from song and source failures', () {
     MusicSourceAttemptFailure attempt(Object error) =>
         MusicSourceAttemptFailure(source: _record('first'), error: error);
@@ -1072,25 +983,6 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 20));
 
     expect(harness.audio.playCount, plays);
-    expect(harness.audio.playing, isFalse);
-  });
-
-  test('the sleep timer cancels waiting for the network', () async {
-    final harness = await _Harness.create(
-      loadFailures: 0,
-      networkRetryInterval: const Duration(milliseconds: 5),
-    );
-    addTearDown(harness.dispose);
-    harness.resolver.resolveError = _hostLookupFailure;
-    await harness.controller.playFromMusic(_music());
-
-    await harness.controller.pauseForSleepTimer();
-    final attempts = harness.resolver.requestedQualities.length;
-    harness.resolver.resolveError = null;
-    harness.audio.emitNetworkUsable(true);
-    await Future<void>.delayed(const Duration(milliseconds: 40));
-
-    expect(harness.resolver.requestedQualities, hasLength(attempts));
     expect(harness.audio.playing, isFalse);
   });
 
@@ -1629,6 +1521,12 @@ class _ScriptedResolver implements MusicUrlResolver {
   final Map<String, Completer<Quality>> highestQualityResponses = {};
 
   @override
+  Future<void> warm({
+    required MusicInfo music,
+    required Quality quality,
+  }) async {}
+
+  @override
   Future<Quality> highestQualityFor(MusicInfo music) async {
     highestQualityRequests.add(music.id);
     return await highestQualityResponses[music.id]?.future ?? highestQuality;
@@ -1923,11 +1821,11 @@ MusicSourceRecord _record(String id) {
   );
 }
 
-MusicInfo _qishuiMusic() => const MusicInfo(
+MusicInfo _fallbackMusic() => const MusicInfo(
   id: 'qs-test',
   name: 'Qishui Song',
   singer: 'Singer',
-  source: MusicSource.qs,
+  source: MusicSource.mg,
   interval: '03:00',
   meta: MusicMeta(songId: '123456', albumName: '', qualitys: [], raw: {}),
   raw: {},

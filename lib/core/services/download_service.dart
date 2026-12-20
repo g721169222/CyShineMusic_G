@@ -228,9 +228,10 @@ class DownloadService {
               throw Exception('音源未返回音频地址');
             }
             final resolvedQuality = musicUrl.type ?? requestedQuality;
-            final extension = music.source == MusicSource.am
-                ? 'm4a'
-                : FileNaming.extensionFor(requestedQuality, resolvedQuality);
+            final extension = FileNaming.extensionFor(
+              requestedQuality,
+              resolvedQuality,
+            );
             final fileName = FileNaming.build(
               music,
               extension,

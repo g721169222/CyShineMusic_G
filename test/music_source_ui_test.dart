@@ -28,7 +28,7 @@ void main() {
   });
 
   testWidgets(
-    'music source page uses one shell header and returns to network settings',
+    'music source section embeds import toolbar below file-picker row',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(390, 844);
@@ -60,9 +60,6 @@ void main() {
       );
       await _pumpUi(tester);
 
-      await tester.tap(find.text('音源管理'));
-      await _pumpUi(tester);
-
       expect(
         find.descendant(
           of: find.byType(ShellHeader),
@@ -71,27 +68,19 @@ void main() {
         findsOneWidget,
       );
       expect(find.byType(SliverAppBar), findsNothing);
-      expect(find.byIcon(Icons.arrow_back_rounded), findsNothing);
-      expect(find.byTooltip('返回上一页').hitTestable(), findsOneWidget);
+      expect(find.text('音源内置文件选择器'), findsOneWidget);
+      expect(find.text('本地导入'), findsOneWidget);
+      expect(find.text('扫码导入'), findsOneWidget);
+      expect(find.text('URL 导入'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('音源内置文件选择器')).dy,
+        lessThan(tester.getTopLeft(find.text('本地导入')).dy),
+      );
       final localImport = find.widgetWithText(FilledButton, '本地导入');
       final buttonTheme = FilledButtonTheme.of(
         tester.element(localImport),
       ).style;
       expect(buttonTheme?.shape?.resolve({}), isA<StadiumBorder>());
-
-      expect(await tester.binding.handlePopRoute(), isTrue);
-      await _pumpUi(tester);
-      expect(
-        router.routeInformationProvider.value.uri.path,
-        '/settings/network',
-      );
-      expect(
-        find.descendant(
-          of: find.byType(ShellHeader),
-          matching: find.text('音源与网络'),
-        ),
-        findsOneWidget,
-      );
       expect(tester.takeException(), isNull);
     },
   );

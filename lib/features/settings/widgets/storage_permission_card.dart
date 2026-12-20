@@ -10,7 +10,22 @@ import '../../songs/local_song_scan_cache.dart';
 import 'settings_action.dart';
 
 class StoragePermissionCard extends ConsumerStatefulWidget {
-  const StoragePermissionCard({super.key});
+  const StoragePermissionCard({
+    this.back = false,
+    super.key,
+    this.autofocus = false,
+    this.debugLabel,
+    this.extraChildren = const [],
+  });
+
+  final bool autofocus;
+  final String? debugLabel;
+
+  /// 追加在同一网格里的后续设置格子（下载、命名方式、下载历史）。
+  final List<Widget> extraChildren;
+
+  /// 首个分组：在格子首位插入「返回上级」。
+  final bool back;
 
   @override
   ConsumerState<StoragePermissionCard> createState() =>
@@ -102,11 +117,13 @@ class _StoragePermissionCardState extends ConsumerState<StoragePermissionCard>
   @override
   Widget build(BuildContext context) {
     return SettingsCard(
-      title: '权限',
+      back: widget.back,
       children: [
         SettingsAction(
+          autofocus: widget.autofocus,
+          debugLabel: widget.debugLabel,
           icon: Icons.library_music_outlined,
-          title: '音乐和音频',
+          title: '本地音乐读取权限',
           value: _checkFailed ? '检查失败' : null,
           trailing: _audioGranted == true
               ? Icons.check_circle_outline_rounded
@@ -115,13 +132,14 @@ class _StoragePermissionCardState extends ConsumerState<StoragePermissionCard>
         ),
         SettingsAction(
           icon: Icons.folder_shared_outlined,
-          title: '所有文件访问（兼容）',
+          title: '所有文件访问权限',
           value: _checkFailed ? '检查失败' : null,
           trailing: _wideGranted == true
               ? Icons.check_circle_outline_rounded
               : Icons.chevron_right_rounded,
           onTap: () => _requestPermission(compatibility: true),
         ),
+        ...widget.extraChildren,
       ],
     );
   }

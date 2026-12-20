@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/storage/base_url.dart';
 import 'settings_style.dart';
+import '../../../core/ui/app_corner.dart';
 
 enum BaseUrlChoice { primary, custom }
 
@@ -34,7 +35,7 @@ class BaseUrlOptionTile extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return Material(
       color: choiceFill(scheme, selected),
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(appRectRadius),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         overlayColor: choiceOverlay(scheme),

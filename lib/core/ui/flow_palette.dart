@@ -158,7 +158,7 @@ FlowPalette extractFlowPalette(Uint8List rgba, int width, int height) {
 }
 
 /// Lifts washed-out or clipped colors into a range that stays visible when
-/// composited at low opacity over the blurred artwork.
+/// composited at low opacity over the artwork backdrop.
 _Hsl _normalizeForFlow(_Hsl hsl) {
   final saturation = hsl.s < 0.18
       ? 0.18 + hsl.s * 0.9
@@ -212,9 +212,7 @@ int _hslToArgb(_Hsl hsl) {
     return _packRgb(value, value, value);
   }
   final hue = (hsl.h % 360) / 360;
-  final q = hsl.l < 0.5
-      ? hsl.l * (1 + hsl.s)
-      : hsl.l + hsl.s - hsl.l * hsl.s;
+  final q = hsl.l < 0.5 ? hsl.l * (1 + hsl.s) : hsl.l + hsl.s - hsl.l * hsl.s;
   final p = 2 * hsl.l - q;
   return _packRgb(
     _hueToChannel(p, q, hue + 1 / 3) * 255,

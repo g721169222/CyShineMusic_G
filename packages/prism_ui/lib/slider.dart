@@ -71,6 +71,7 @@ class _SliderState extends State<Slider> with SingleTickerProviderStateMixin {
     ),
   };
   double? _dragValue;
+  bool _focused = false;
 
   bool get _enabled => widget.onChanged != null;
 
@@ -165,56 +166,85 @@ class _SliderState extends State<Slider> with SingleTickerProviderStateMixin {
             -towardEnd,
           ),
         },
+        // 电视遥控：选中时画一圈主题色边框，和 FocusableTap 的高亮一致。
+        onShowFocusHighlight: (value) {
+          if (mounted && value != _focused) setState(() => _focused = value);
+        },
         mouseCursor: _enabled ? SystemMouseCursors.click : MouseCursor.defer,
-        child: SizedBox(
-          height: shape.height,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final size = constraints.biggest;
-              final inset = shape.thumbInset;
-              return GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                excludeFromSemantics: true,
-                dragStartBehavior: DragStartBehavior.down,
-                onHorizontalDragStart: _enabled
-                    ? (details) => _start(details.localPosition, size, inset)
-                    : null,
-                onHorizontalDragUpdate: _enabled
-                    ? (details) => _set(
-                        _normalizedAt(details.localPosition, size, inset),
-                      )
-                    : null,
-                onHorizontalDragEnd: _enabled ? (_) => _end() : null,
-                onHorizontalDragCancel: _enabled ? _end : null,
-                onTapDown: _enabled
-                    ? (details) => _start(details.localPosition, size, inset)
-                    : null,
-                onTapUp: _enabled ? (_) => _end() : null,
-                onTapCancel: _enabled ? _end : null,
-                child: RepaintBoundary(
-                  child: CustomPaint(
-                    size: size,
-                    painter: _SliderPainter(
-                      shape: shape,
-                      value: _normalized,
-                      enabled: _enabled,
-                      divisions: widget.divisions,
-                      textDirection: textDirection,
-                      label: widget.divisions == null ? null : widget.label,
-                      labelStyle: AppTextStyle.subheadline
-                          .of(context, emphasized: true)
-                          .copyWith(
-                            color: context.colorScheme.onInverseSurface,
-                          ),
-                      labelColor: context.colorScheme.inverseSurface,
-                      textScaler: MediaQuery.textScalerOf(context),
-                      activation: _activation,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            SizedBox(
+              height: shape.height,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final size = constraints.biggest;
+                  final inset = shape.thumbInset;
+                  return GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    excludeFromSemantics: true,
+                    dragStartBehavior: DragStartBehavior.down,
+                    onHorizontalDragStart: _enabled
+                        ? (details) =>
+                              _start(details.localPosition, size, inset)
+                        : null,
+                    onHorizontalDragUpdate: _enabled
+                        ? (details) => _set(
+                            _normalizedAt(details.localPosition, size, inset),
+                          )
+                        : null,
+                    onHorizontalDragEnd: _enabled ? (_) => _end() : null,
+                    onHorizontalDragCancel: _enabled ? _end : null,
+                    onTapDown: _enabled
+                        ? (details) =>
+                              _start(details.localPosition, size, inset)
+                        : null,
+                    onTapUp: _enabled ? (_) => _end() : null,
+                    onTapCancel: _enabled ? _end : null,
+                    child: RepaintBoundary(
+                      child: CustomPaint(
+                        size: size,
+                        painter: _SliderPainter(
+                          shape: shape,
+                          value: _normalized,
+                          enabled: _enabled,
+                          divisions: widget.divisions,
+                          textDirection: textDirection,
+                          label: widget.divisions == null ? null : widget.label,
+                          labelStyle: AppTextStyle.subheadline
+                              .of(context, emphasized: true)
+                              .copyWith(
+                                color: context.colorScheme.onInverseSurface,
+                              ),
+                          labelColor: context.colorScheme.inverseSurface,
+                          textScaler: MediaQuery.textScalerOf(context),
+                          activation: _activation,
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+            if (_focused)
+              Positioned(
+                left: -3,
+                top: -3,
+                right: -3,
+                bottom: -3,
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: context.colorScheme.primary,
+                        width: 4,
+                      ),
                     ),
                   ),
                 ),
-              );
-            },
-          ),
+              ),
+          ],
         ),
       ),
     );

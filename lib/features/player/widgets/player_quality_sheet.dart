@@ -4,6 +4,7 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../../core/models/enums.dart';
 import '../../../core/models/music_info.dart';
+import '../../../core/ui/app_floating_dialog.dart';
 import '../../../core/ui/app_sheet.dart';
 import '../../../core/ui/app_toast.dart';
 import '../../../core/ui/widgets/quality_option_tile.dart';
@@ -27,9 +28,6 @@ List<QualityOption> availablePlaybackQualityOptions(PlayerTrack track) {
 
 String playerQualityLabel(PlayerTrack track) {
   final quality = Quality.tryFromCode(track.qualityLabel);
-  if (quality != null && track.sourceLabel == MusicSource.am.label) {
-    return qualityName(quality, source: MusicSource.am);
-  }
   return switch (quality) {
     Quality.atmosPlus => 'Atmos+',
     Quality.flac24bit => '24-bit FLAC',
@@ -48,17 +46,11 @@ Future<void> showPlaybackQualitySheet(
   if (track.isLocal || options.length < 2) return;
   final container = ProviderScope.containerOf(context, listen: false);
   final controller = ref.read(playerControllerProvider.notifier);
-  final selected = await showAppSheet<Quality>(
+  // 播放音质选择同样用悬浮窗口呈现。
+  final selected = await showAppFloatingDialog<Quality>(
     context: context,
-    detents: prism.snapSheetDetents,
-    neutralSurface: true,
-    fitsContent: true,
-    floating: true,
-    builder: (_) => _PlaybackQualitySheet(
-      options: options,
-      current: current,
-      source: track.sourceLabel == MusicSource.am.label ? MusicSource.am : null,
-    ),
+    maxHeightFactor: 0.72,
+    builder: (_) => _PlaybackQualitySheet(options: options, current: current),
   );
   if (selected == null || selected == current || !controller.mounted) return;
   if (container.read(playerControllerProvider).track?.id != track.id) {
@@ -71,33 +63,29 @@ Future<void> showPlaybackQualitySheet(
 }
 
 class _PlaybackQualitySheet extends StatelessWidget {
-  const _PlaybackQualitySheet({
-    required this.options,
-    required this.current,
-    this.source,
-  });
+  const _PlaybackQualitySheet({required this.options, required this.current});
 
   final List<QualityOption> options;
   final Quality? current;
-  final MusicSource? source;
 
   @override
   Widget build(BuildContext context) => AppSheetLayout(
     key: const ValueKey('player-quality-sheet'),
     title: '播放音质',
     centerTitle: true,
+    fitsContent: true,
     body: SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           prism.generateGroup([
-            for (final option in options)
+            for (final (index, option) in options.indexed)
               QualityOptionTile(
                 key: ValueKey('player-quality-option-${option.type.code}'),
                 option: option,
-                source: source,
                 selected: option.type == current,
+                autofocus: index == 0,
                 onPressed: () => Navigator.of(context).pop(option.type),
               ),
           ]),

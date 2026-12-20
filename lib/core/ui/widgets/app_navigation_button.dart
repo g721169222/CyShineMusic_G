@@ -2,6 +2,10 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 import 'package:prism_ui/icons/icons.dart' as glyph;
 
+import '../app_corner.dart';
+import '../focusable_tap.dart';
+import 'header_control_style.dart';
+
 /// Shared page/sheet navigation using Prism's bar sizing and press feedback.
 class AppNavigationButton extends StatelessWidget {
   const AppNavigationButton.back({
@@ -27,27 +31,75 @@ class AppNavigationButton extends StatelessWidget {
   final bool _close;
 
   @override
-  Widget build(BuildContext context) => Center(
-    widthFactor: 1,
-    heightFactor: 1,
-    child: prism.TonalButtonTheme(
-      size: size,
-      glass: prism.LiquidGlassScope.of(context),
-      child: prism.ElasticPress(
-        enabled: onPressed != null,
-        child: prism.IconButton(
-          tooltip: tooltip,
-          onPressed: onPressed,
-          style: prism.ButtonStyle.from(
-            foregroundColor: foregroundColor,
-            disabledForegroundColor: foregroundColor?.withValues(alpha: 0.38),
-            tapTargetSize: prism.TapTargetSize.padded,
+  Widget build(BuildContext context) => TvButtonFocus(
+    borderRadius: pillBorderRadius,
+    // 圆形返回/关闭按钮：任何页面（含弹窗、播放页）都直接支持遥控器选中与确认。
+    onPressed: onPressed,
+    child: Center(
+      widthFactor: 1,
+      heightFactor: 1,
+      child: prism.TonalButtonTheme(
+        size: size,
+        child: prism.ElasticPress(
+          enabled: onPressed != null,
+          child: prism.IconButton(
+            tooltip: tooltip,
+            onPressed: onPressed,
+            style: prism.ButtonStyle.from(
+              // 纯圆形返回按钮的底色与胶囊（播放全部 / 收藏）保持同一套。
+              backgroundColor: capsuleControlFill(context),
+              foregroundColor: foregroundColor,
+              disabledForegroundColor: foregroundColor?.withValues(alpha: 0.38),
+              tapTargetSize: prism.TapTargetSize.padded,
+            ),
+            icon: glyph.GlyphIcon(
+              _close
+                  ? glyph.Glyphs.close
+                  : glyph.Glyphs.backFor(prism.Theme.of(context).platform),
+              size: size.icon,
+            ),
           ),
-          icon: glyph.GlyphIcon(
-            _close
-                ? glyph.Glyphs.close
-                : glyph.Glyphs.backFor(prism.Theme.of(context).platform),
-            size: size.icon,
+        ),
+      ),
+    ),
+  );
+}
+
+/// 详情页顶部行使用的圆形图标按钮（选择 / 全选 / 加载全部 / 批量操作）：
+/// 与返回按钮同一套 40dp 圆形底、描边与按压反馈，只替换图标和提示。
+class AppHeaderIconButton extends StatelessWidget {
+  const AppHeaderIconButton({
+    super.key,
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+  });
+
+  final String tooltip;
+  final Widget icon;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => TvButtonFocus(
+    borderRadius: pillBorderRadius,
+    onPressed: onPressed,
+    child: Center(
+      widthFactor: 1,
+      heightFactor: 1,
+      child: prism.TonalButtonTheme(
+        size: prism.TonalButtonSize.bar,
+        child: prism.ElasticPress(
+          enabled: onPressed != null,
+          child: prism.IconButton(
+            tooltip: tooltip,
+            onPressed: onPressed,
+            style: prism.ButtonStyle.from(
+              backgroundColor: capsuleControlFill(context),
+              // 禁用态也保留圆形底，与返回按钮始终保持同一套背景样式。
+              disabledBackgroundColor: capsuleControlFill(context),
+              tapTargetSize: prism.TapTargetSize.padded,
+            ),
+            icon: icon,
           ),
         ),
       ),

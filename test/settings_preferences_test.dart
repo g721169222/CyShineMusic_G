@@ -25,34 +25,8 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  test('Qishui and Apple Music search are added once on upgrade', () async {
-    SharedPreferences.setMockInitialValues({
-      'enabled_search_source_codes': ['kw'],
-    });
-    final prefs = await SharedPreferences.getInstance();
-    final first = _settingsContainer(prefs);
-    expect(first.read(settingsProvider).enabledSearchSources, {
-      MusicSource.kw,
-      MusicSource.qs,
-      MusicSource.am,
-    });
-    final settings = first.read(settingsProvider.notifier);
-    await settings.setSearchSourceEnabled(MusicSource.qs, false);
-    await settings.setSearchSourceEnabled(MusicSource.am, false);
-    first.dispose();
-    final restored = _settingsContainer(prefs);
-    addTearDown(restored.dispose);
-    expect(restored.read(settingsProvider).enabledSearchSources, {
-      MusicSource.kw,
-    });
-    expect(
-      restored.read(settingsProvider).enabledSearchSources,
-      isNot(contains(MusicSource.mg)),
-    );
-  });
-
   test(
-    'settings default to six search sources and highest quality preferences',
+    'settings default to insert search play and 320K online quality',
     () async {
       final prefs = await SharedPreferences.getInstance();
       final container = _settingsContainer(prefs);
@@ -62,7 +36,8 @@ void main() {
 
       expect(settings.enabledSearchSources, kDefaultEnabledSearchSources);
       expect(settings.enabledSearchSources, isNot(contains(MusicSource.mg)));
-      expect(settings.onlinePlaybackQuality, OnlinePlaybackQuality.highest);
+      expect(settings.onlinePlaybackQuality, OnlinePlaybackQuality.high);
+      expect(settings.searchPlayMode, SearchPlayMode.insertToQueue);
       expect(settings.batchDownloadQuality, OnlinePlaybackQuality.highest);
       expect(settings.showMiniLyrics, isTrue);
       expect(settings.allowMixWithOthers, isFalse);
@@ -71,7 +46,6 @@ void main() {
       expect(settings.bluetoothLyricEnabled, isFalse);
       expect(settings.bluetoothFullLyricEnabled, isFalse);
       expect(settings.bluetoothLyricNoticeSeen, isFalse);
-      expect(settings.useNativeNavigation, isFalse);
       expect(settings.localMusicDir, settings.downloadDir);
       expect(settings.useBuiltInSourceFilePicker, isFalse);
     },
@@ -202,69 +176,6 @@ void main() {
       throwsA(isA<FormatException>()),
     );
   });
-
-  test('native navigation is opt-in and persists across restarts', () async {
-    final prefs = await SharedPreferences.getInstance();
-    final container = _settingsContainer(prefs);
-    expect(AppSettings.fallback.useNativeNavigation, isFalse);
-    expect(container.read(settingsProvider).useNativeNavigation, isFalse);
-    await container
-        .read(settingsProvider.notifier)
-        .setUseNativeNavigation(true);
-    container.dispose();
-
-    final restored = _settingsContainer(prefs);
-    expect(restored.read(settingsProvider).useNativeNavigation, isTrue);
-    await restored
-        .read(settingsProvider.notifier)
-        .setUseNativeNavigation(false);
-    restored.dispose();
-
-    final disabled = _settingsContainer(prefs);
-    addTearDown(disabled.dispose);
-    expect(disabled.read(settingsProvider).useNativeNavigation, isFalse);
-  });
-
-  test(
-    'navigation mode persists across restarts and supports dual capsule',
-    () async {
-      final prefs = await SharedPreferences.getInstance();
-      final container = _settingsContainer(prefs);
-      expect(
-        AppSettings.fallback.navigationMode,
-        AppNavigationMode.singleCapsule,
-      );
-      expect(
-        container.read(settingsProvider).navigationMode,
-        AppNavigationMode.singleCapsule,
-      );
-
-      await container
-          .read(settingsProvider.notifier)
-          .setNavigationMode(AppNavigationMode.dualCapsule);
-      container.dispose();
-
-      final restored = _settingsContainer(prefs);
-      expect(
-        restored.read(settingsProvider).navigationMode,
-        AppNavigationMode.dualCapsule,
-      );
-      expect(restored.read(settingsProvider).useNativeNavigation, isFalse);
-
-      await restored
-          .read(settingsProvider.notifier)
-          .setNavigationMode(AppNavigationMode.native);
-      restored.dispose();
-
-      final nativeMode = _settingsContainer(prefs);
-      addTearDown(nativeMode.dispose);
-      expect(
-        nativeMode.read(settingsProvider).navigationMode,
-        AppNavigationMode.native,
-      );
-      expect(nativeMode.read(settingsProvider).useNativeNavigation, isTrue);
-    },
-  );
 
   test('GrooveShift switch persists under its current name', () async {
     final prefs = await SharedPreferences.getInstance();
@@ -471,7 +382,10 @@ void main() {
       }
 
       await pumpSection(SettingsSection.network);
-      expect(find.text('音源管理'), findsOneWidget);
+      expect(find.text('音源内置文件选择器'), findsOneWidget);
+      expect(find.text('本地导入'), findsOneWidget);
+      expect(find.text('扫码导入'), findsOneWidget);
+      expect(find.text('URL 导入'), findsOneWidget);
       final pickerSetting = find.byKey(
         const ValueKey('source-file-picker-setting'),
       );
@@ -483,19 +397,52 @@ void main() {
         container.read(settingsProvider).useBuiltInSourceFilePicker,
         isTrue,
       );
-      expect(find.text('WebDAV 同步'), findsOneWidget);
+      expect(find.text('WebDAV 同步'), findsNothing);
       expect(find.text('URL 解析服务器'), findsNothing);
       expect(find.text('解析服务器健康检查'), findsNothing);
+      await pumpSection(SettingsSection.appearance);
+      expect(find.text('主题'), findsNothing);
+      expect(find.text('材质'), findsNothing);
+      expect(find.text('配色风格'), findsOneWidget);
+      expect(find.text('自定义颜色'), findsNothing);
+      expect(find.text('主题色彩'), findsOneWidget);
+      const appearanceOrder = ['主题模式', '主题色彩', '配色风格', '导航模式'];
+      for (var i = 0; i < appearanceOrder.length - 1; i++) {
+        final upper = tester.getTopLeft(find.text(appearanceOrder[i])).dy;
+        final lower = tester.getTopLeft(find.text(appearanceOrder[i + 1])).dy;
+        expect(
+          upper,
+          lessThan(lower),
+          reason: '${appearanceOrder[i]} 应在 ${appearanceOrder[i + 1]} 上方',
+        );
+      }
+      final colorAnchor = find.byKey(const ValueKey('theme-color-menu-anchor'));
+      await tester.ensureVisible(colorAnchor);
+      await tester.pumpAndSettle();
+      await tester.tap(colorAnchor);
+      await tester.pumpAndSettle();
+      expect(find.text('动态取色'), findsOneWidget);
+      expect(find.byKey(const ValueKey('theme-color-dot')), findsWidgets);
+      await tester.tap(find.text('紫色').last);
+      await tester.pumpAndSettle();
+      expect(container.read(settingsProvider).themeSeed.toARGB32(), 0xFFCB30E0);
       await pumpSection(SettingsSection.playback);
-      expect(find.text('允许与其他 APP 共同播放'), findsOneWidget);
+      expect(find.text('与其他APP共同播放'), findsOneWidget);
       await pumpSection(SettingsSection.downloads);
       expect(find.text('批量下载音质'), findsOneWidget);
       expect(find.text('目录'), findsOneWidget);
       expect(find.text('浏览U盘'), findsOneWidget);
       expect(find.text('添加 U 盘文件夹'), findsOneWidget);
       expect(find.text('下载位置'), findsOneWidget);
-      await pumpSection(SettingsSection.about);
-      expect(find.text('检查更新'), findsOneWidget);
+      await pumpSection(SettingsSection.debug);
+      expect(find.text('WebDAV 同步'), findsOneWidget);
+      expect(find.text('调试'), findsNothing);
+      expect(find.text('调试模式'), findsNothing);
+      expect(find.text('记录分类'), findsNothing);
+      expect(find.text('设备类型'), findsNothing);
+      expect(find.text('导出配置'), findsOneWidget);
+      expect(find.text('导入配置'), findsOneWidget);
+      expect(find.text('关于'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -513,13 +460,7 @@ void main() {
       );
       await notifier.setOnlinePlaybackQuality(OnlinePlaybackQuality.lossless);
       await notifier.setBatchDownloadQuality(OnlinePlaybackQuality.high);
-      for (final source in [
-        MusicSource.kg,
-        MusicSource.tx,
-        MusicSource.wy,
-        MusicSource.qs,
-        MusicSource.am,
-      ]) {
+      for (final source in [MusicSource.kg, MusicSource.tx, MusicSource.wy]) {
         expect(await notifier.setSearchSourceEnabled(source, false), isTrue);
       }
       expect(
@@ -721,8 +662,11 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await pumpSection(SettingsSection.network);
+    await pumpSection(SettingsSection.debug);
     final anchor = find.byKey(const ValueKey('network-adapter-menu-anchor'));
+    // 三级页压平后页面变长，先把锚点滚动到可视区再点。
+    await tester.ensureVisible(anchor);
+    await tester.pumpAndSettle();
     await tester.tap(anchor);
     await tester.pumpAndSettle();
     expect(find.byType(prism.PopupMenu), findsOneWidget);
@@ -758,6 +702,9 @@ void main() {
     final qualityAnchor = find.byKey(
       const ValueKey('online-quality-menu-anchor'),
     );
+    // 压平后均衡器面板加长页面，先滚到可视区再点。
+    await tester.ensureVisible(qualityAnchor);
+    await tester.pumpAndSettle();
     await tester.tap(qualityAnchor);
     await tester.pumpAndSettle();
     expect(find.byType(prism.PopupMenu), findsOneWidget);

@@ -1,6 +1,15 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
+
+import '../../../core/ui/widgets/header_control_style.dart';
+import '../../../core/ui/app_corner.dart';
+
+/// 分区页统一的顶栏尺寸：标题行（上留白 10 + 标题 23 + 下留白 8）+
+/// 控件行（上留白 2 + 控件 40 + 下留白 4）。
+const double kSectionHeaderExtent = 87;
+
+/// 设置子页面返回标题行的行高与下方间距（位于顶部导航条与设置内容之间）。
+const double kSettingsSubHeaderRowHeight = 48;
+const double kSettingsSubHeaderGap = 10;
 
 /// Keeps the list viewport stable while its title scrolls behind floating controls.
 class ScrollingPageHeader extends StatefulWidget {
@@ -119,31 +128,96 @@ class FloatingHeaderSurface extends StatelessWidget {
         : scheme.surfaceContainerLow.withValues(alpha: 0.86);
     return DecoratedBox(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(32),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: onImage ? 0.10 : 0.04),
-            blurRadius: 12,
-            offset: const Offset(0, 3),
-          ),
-        ],
+        borderRadius: BorderRadius.circular(appRectRadius),
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(32),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-          child: Material(
-            color: fill,
-            shape: StadiumBorder(
-              side: BorderSide(
-                color: onImage
-                    ? Colors.white.withValues(alpha: 0.22)
-                    : scheme.outlineVariant.withValues(alpha: 0.28),
+        borderRadius: BorderRadius.circular(appRectRadius),
+        child: Material(
+          color: fill,
+          shape: StadiumBorder(
+            side: BorderSide(
+              color: onImage
+                  ? Colors.white.withValues(alpha: 0.22)
+                  : scheme.outlineVariant.withValues(alpha: 0.28),
+            ),
+          ),
+          child: Padding(padding: padding, child: child),
+        ),
+      ),
+    );
+  }
+}
+
+/// 顶栏圆角表面。
+class CapsuleSurface extends StatelessWidget {
+  const CapsuleSurface({
+    super.key,
+    required this.child,
+    this.padding = EdgeInsets.zero,
+    this.radius,
+  });
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+
+  /// 指定圆角；缺省跟随「设置 → 圆角尺寸」，传 [kPillCornerRadius] 为全圆角胶囊。
+  final double? radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final inner = Padding(padding: padding, child: child);
+    return DecoratedBox(
+      decoration: miniPlayerSurfaceDecoration(context, radius: radius),
+      child: inner,
+    );
+  }
+}
+
+/// 顶栏半透明渐变：页面底色到全透明，内容从下面划过时自然淡出。
+class FloatingHeaderScrim extends StatelessWidget {
+  const FloatingHeaderScrim({
+    super.key,
+    required this.height,
+    required this.child,
+    this.backgroundColor,
+    this.opaqueUntil = 0,
+  });
+
+  final double height;
+  final Widget child;
+  final Color? backgroundColor;
+
+  /// 顶部保持完全不透明的比例（0~1）。用于让标题区域压住文字，
+  /// 同时下方仍保留渐变，使滚动内容从标题后面淡入式穿过。
+  final double opaqueUntil;
+
+  @override
+  Widget build(BuildContext context) {
+    final surface = backgroundColor ?? Theme.of(context).colorScheme.surface;
+    final solid = opaqueUntil.clamp(0.0, 1.0);
+    return SizedBox(
+      height: height,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  // 从最顶部到控件下边界：自上而下由不透明均匀渐变到完全透明。
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: solid > 0
+                        ? [surface, surface, surface.withValues(alpha: 0)]
+                        : [surface, surface.withValues(alpha: 0)],
+                    stops: solid > 0 ? [0, solid, 1] : null,
+                  ),
+                ),
               ),
             ),
-            child: Padding(padding: padding, child: child),
           ),
-        ),
+          child,
+        ],
       ),
     );
   }

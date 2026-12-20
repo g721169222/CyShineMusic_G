@@ -1,24 +1,24 @@
 import 'package:prism_ui/prism_ui.dart' as prism;
-import 'package:prism_ui/icons/prism_glyphs.dart' as prism_glyphs;
-import 'package:prism_ui/icons/icons.dart' as glyph;
 import 'package:flutter/material.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/ui/content_padding.dart';
+import '../../../core/ui/app_corner.dart';
+import '../../../core/ui/focusable_tap.dart';
 import '../../../core/ui/widgets/app_navigation_button.dart';
-import '../../../core/ui/widgets/batch_selection_button.dart';
-import '../../../core/ui/widgets/header_control_style.dart';
 import '../../../theme/app_motion.dart';
 import '../../settings/settings_section.dart';
 import '../../songs/songs_toolbar_state.dart';
+import '../../discovery/discovery_controller.dart';
 import '../../playlists/widgets/expanding_header_search.dart';
 import '../../playlists/widgets/playlist_management_menu.dart';
 import '../shell_route_utils.dart';
 import 'library_view_menu.dart';
+import 'portrait_top_nav.dart';
 import 'scrolling_page_header.dart';
 import 'settings_header_surface.dart';
-
-const double _songsHeaderActionGap = 12;
 
 class ShellHeader extends ConsumerWidget {
   const ShellHeader({
@@ -47,16 +47,28 @@ class ShellHeader extends ConsumerWidget {
         location == '/' ||
         isSongsLibraryLocation(location) ||
         onlineCollectionDetail;
+    final currentOnlineSelection = ref.watch(
+      currentOnlinePlaylistSelectionProvider,
+    );
+    final hasCurrentOnlineSelection =
+        (ref.watch(songsLibraryShowsCurrentOnlineProvider) ??
+            (currentOnlineSelection != null)) &&
+        currentOnlineSelection != null;
     final headerTitle =
         location == '/songs/search' &&
-            ref.watch(songsLibraryPlaylistIdProvider) != null
+            (hasCurrentOnlineSelection ||
+                ref.watch(songsLibraryPlaylistIdProvider) != null)
         ? '搜索歌单歌曲'
         : _titleFor(location);
     final settingsParent = settingsParentLocation(location);
+    final downloadsBackLocation = location == '/downloads'
+        ? ref.watch(downloadsBackLocationProvider)
+        : null;
     final parentLocation =
         settingsParent ??
         switch (location) {
-          '/downloads' || '/playlists' || '/songs/search' => '/songs',
+          '/downloads' => downloadsBackLocation,
+          '/playlists' || '/songs/search' => '/songs',
           _ => null,
         };
 
@@ -65,43 +77,87 @@ class ShellHeader extends ConsumerWidget {
         : null;
     if (location == '/songs' ||
         (location == '/songs/search' && songsToolbar?.attached == true)) {
-      final header = Padding(
-        padding: EdgeInsets.fromLTRB(16, top + 10, 16, 8),
-        child: SongsHeader(state: songsToolbar!, scheme: scheme),
+      final landscape =
+          MediaQuery.orientationOf(context) == Orientation.landscape;
+      final portraitNav = topTextNavEnabled(context);
+      // 竖屏：导航条由壳层悬浮绘制，这里只留出它的高度。
+      final header = Column(
+        children: [
+          if (portraitNav)
+            SizedBox(height: top + portraitTopNavExtent)
+          else
+            ShellSectionHeader(
+              title: '列表',
+              compact: true,
+              fontSize: 22,
+              horizontalPadding: landscape ? 40 : 14,
+            ),
+          Padding(
+            // 竖屏：歌单切换按钮（40 高）在 44 高的行内居中，行顶留 8 使按钮
+            // 顶边与推荐页新歌榜格子对齐；横屏保持原来的 2。
+            padding: EdgeInsets.fromLTRB(
+              landscape ? contentLeftPadding(context) : 14,
+              portraitNav ? 8 : 2,
+              landscape ? 40 : 14,
+              4,
+            ),
+            child: SongsHeader(state: songsToolbar!, scheme: scheme),
+          ),
+        ],
       );
       if (floating) {
-        return _FloatingHeaderBackdrop(height: top + 80, child: header);
+        return _FloatingHeaderBackdrop(
+          height:
+              top +
+              (portraitNav ? portraitTopNavExtent + 52 : kSectionHeaderExtent),
+          child: header,
+        );
       }
       return header;
     }
 
-    if (location.startsWith('/settings') || location == '/debug') {
+    if (location.startsWith('/settings') ||
+        location == '/debug' ||
+        location == '/downloads') {
+      // 一级「设置」与全部设置子页面：顶部导航条由壳层悬浮常驻绘制；
+      // 设置子页面的返回键与标题行由 ShellPageFrame 固定在导航条下方。
+      final topLevel = parentLocation == null;
+      if (topTextNavEnabled(context)) {
+        return SizedBox(height: top + portraitTopNavExtent);
+      }
+      final content = topLevel
+          ? ShellSectionHeader(
+              title: headerTitle,
+              compact: true,
+              fontSize: 22,
+              horizontalPadding: contentSidePadding(context, portrait: 18),
+            )
+          : prism.TonalButtonTheme(
+              child: prism.AppBar(
+                title: Text(headerTitle),
+                titleTextStyle: prism.AppTextStyle.headline.of(context),
+                titleSpacing: 0,
+                leading: Center(
+                  child: AppNavigationButton.back(
+                    onPressed: () {
+                      if (context.canPop()) {
+                        context.pop();
+                      } else {
+                        context.go(parentLocation);
+                      }
+                    },
+                  ),
+                ),
+              ),
+            );
       return SizedBox(
-        height: top + 72,
+        height: top + kSectionHeaderExtent,
         child: SettingsHeaderSurface(
-          child: prism.TonalButtonTheme(
-            glass: prism.LiquidGlassScope.of(context),
-            child: prism.AppBar(
-              title: Text(headerTitle),
-              titleTextStyle: parentLocation == null
-                  ? prism.AppTextStyle.pageTitle.of(context)
-                  : prism.AppTextStyle.headline.of(context),
-              titleSpacing: parentLocation == null ? null : 0,
-              leading: parentLocation == null
-                  ? null
-                  : Center(
-                      child: AppNavigationButton.back(
-                        onPressed: () {
-                          if (context.canPop()) {
-                            context.pop();
-                          } else {
-                            context.go(parentLocation);
-                          }
-                        },
-                      ),
-                    ),
-            ),
-          ),
+          // 一级设置页底色与搜索页一致（电视仍显示标题）。
+          backgroundColor: topLevel
+              ? Theme.of(context).scaffoldBackgroundColor
+              : null,
+          child: content,
         ),
       );
     }
@@ -134,7 +190,7 @@ class ShellHeader extends ConsumerWidget {
   String _titleFor(String location) {
     final settingsSection = SettingsSection.fromLocation(location);
     if (settingsSection != null) return settingsSection.title;
-    if (location == '/') return '发现';
+    if (location == '/') return '推荐';
     if (location.startsWith('/discover/playlists/')) return '歌单详情';
     if (location.startsWith('/discover/leaderboards/')) {
       return location.split('/').length > 4 ? '榜单详情' : '排行榜';
@@ -144,14 +200,13 @@ class ShellHeader extends ConsumerWidget {
     if (location.startsWith('/playlists/')) return '歌单详情';
     if (location == '/songs/search') return '搜索本地歌曲';
     if (location == '/settings/sources') return '音源管理';
-    if (location == '/settings/webdav') return 'WebDAV 同步';
     if (location == '/settings/equalizer') return '均衡器';
     switch (location) {
       case '/history':
       case '/downloads':
         return '下载';
       case '/songs':
-        return '歌曲';
+        return '列表';
       case '/player':
         return '播放';
       case '/settings':
@@ -159,7 +214,7 @@ class ShellHeader extends ConsumerWidget {
       case '/debug':
         return '调试日志';
       default:
-        return '栖弦';
+        return '栖弦·G';
     }
   }
 }
@@ -180,6 +235,7 @@ class ShellSectionHeader extends StatelessWidget {
     this.trailing,
     this.scrollOffset = 0,
     this.floating = false,
+    this.horizontalPadding = 18,
   });
 
   final String title;
@@ -194,6 +250,9 @@ class ShellSectionHeader extends StatelessWidget {
   final Widget? trailing;
   final double scrollOffset;
   final bool floating;
+
+  /// 标题行左右留白：竖屏默认 18，横屏传 40 与列表左右边距对齐。
+  final double horizontalPadding;
 
   @override
   Widget build(BuildContext context) {
@@ -246,9 +305,9 @@ class ShellSectionHeader extends StatelessWidget {
     }
     return Padding(
       padding: EdgeInsets.fromLTRB(
-        18,
+        horizontalPadding,
         top + (compact ? 10 : 16),
-        18,
+        horizontalPadding,
         compact ? 8 : 12,
       ),
       child: Row(
@@ -284,36 +343,8 @@ class _FloatingHeaderBackdrop extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    final surface = Theme.of(context).colorScheme.surface;
-    return SizedBox(
-      height: height,
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    stops: const [0, 0.35, 0.7, 1],
-                    colors: [
-                      surface,
-                      surface.withValues(alpha: 0.96),
-                      surface.withValues(alpha: 0.62),
-                      surface.withValues(alpha: 0),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          child,
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) =>
+      FloatingHeaderScrim(height: height, child: child);
 }
 
 class SongsHeader extends StatelessWidget {
@@ -346,23 +377,24 @@ class SongsHeader extends StatelessWidget {
               tooltip: '退出批量管理',
               onPressed: state.onToggleBatch,
             ),
+            const SizedBox(width: 8),
             Expanded(
-              child: AnimatedSwitcher(
-                duration: AppMotion.short,
-                child: Text(
-                  '已选中 ${state.selectedCount} 项',
-                  key: ValueKey(state.selectedCount),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: title.style,
+              // 右侧整排圆形按钮占用后标题区变窄：只按需等比缩小，不出省略号。
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: AnimatedSwitcher(
+                  duration: AppMotion.short,
+                  child: Text(
+                    '已选中 ${state.selectedCount} 项',
+                    key: ValueKey(state.selectedCount),
+                    maxLines: 1,
+                    style: title.style,
+                  ),
                 ),
               ),
             ),
-            if (state.hasSongs)
-              BatchSelectionButton(
-                allSelected: state.allSelected,
-                onPressed: state.onToggleSelectAll,
-              ),
+            ...state.batchActions,
           ],
         ),
       );
@@ -371,51 +403,106 @@ class SongsHeader extends StatelessWidget {
     final controller = state.searchController;
     final focusNode = state.searchFocusNode;
     final hasInlineSearch = controller != null && focusNode != null;
-    final overflow = _LibraryOverflowMenu(
-      onOpenHistory: state.onOpenHistory,
-      onShuffle: state.hasSongs ? state.onShuffle : null,
-      onUpdatePlaylist: state.onUpdatePlaylist,
-      updatingPlaylist: state.updatingPlaylist,
-    );
     final closedBar = Row(
       children: [
         Expanded(
           child: Align(
             alignment: Alignment.centerLeft,
-            child: FloatingHeaderSurface(
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              child: LibraryViewMenu(
-                title: state.libraryTitle,
-                activePlaylistId: state.activePlaylistId,
-                scheme: scheme,
-                onSelected: state.onSelectLibraryPlaylist ?? (_) {},
-              ),
+            child: LibraryViewMenu(
+              title: state.libraryTitle,
+              activePlaylistId: state.activePlaylistId,
+              scheme: scheme,
+              onSelected: state.onSelectLibraryPlaylist ?? (_) {},
+              onSelectCurrentOnline: state.onSelectCurrentOnline ?? () {},
             ),
           ),
         ),
-        const SizedBox(width: _songsHeaderActionGap),
-        _SongsHeaderIconButton(
-          tooltip: '歌单管理',
-          icon: Icons.queue_music_rounded,
-          onPressed: state.onOpenPlaylists,
-        ),
-        const SizedBox(width: _songsHeaderActionGap),
-        // The inline search is painted above this row. Reserve its closed
-        // button width so long titles cannot push playlist management under it.
-        if (hasInlineSearch)
-          SizedBox(width: prism.TonalButtonSize.bar.button)
-        else
-          _SongsHeaderIconButton(
-            tooltip: state.searchLabel,
-            icon: Icons.search_rounded,
-            onPressed: state.onSearch,
+        // 本地歌单的排序圆形按钮：与返回按钮/选择按钮同款，放在顶栏右侧。
+        if (state.onOpenSort case final onOpenSort?)
+          SizedBox.square(
+            dimension: 44,
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: FocusableTap(
+                borderRadius: pillBorderRadius,
+                onTap: onOpenSort,
+                child: ExcludeFocus(
+                  child: AppHeaderIconButton(
+                    tooltip: state.sortTooltip ?? '排序',
+                    onPressed: onOpenSort,
+                    icon: Icon(
+                      Icons.sort_rounded,
+                      size: 24,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ),
-        const SizedBox(width: _songsHeaderActionGap),
-        overflow,
+        // 歌单管理圆形按钮：紧挨在「选择」按钮左侧，所有列表视图都可用，
+        // 打开悬浮窗口管理歌单（新建 / 导入 / 重命名 / 删除）。
+        if (state.showPlaylistManagement && state.onOpenPlaylists != null)
+          SizedBox.square(
+            dimension: 44,
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: FocusableTap(
+                key: const ValueKey('songs-playlist-management'),
+                borderRadius: pillBorderRadius,
+                onTap: state.onOpenPlaylists,
+                child: ExcludeFocus(
+                  child: AppHeaderIconButton(
+                    tooltip: '歌单管理',
+                    onPressed: state.onOpenPlaylists,
+                    icon: Icon(
+                      Icons.queue_music_rounded,
+                      size: 24,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        // 右上角「选择」圆形按钮：与返回按钮同款，进入批量选择。
+        if (state.onEnterBatch case final onEnterBatch?)
+          Padding(
+            padding: const EdgeInsets.only(left: 8),
+            child: SizedBox.square(
+              dimension: 44,
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: FocusableTap(
+                  borderRadius: pillBorderRadius,
+                  onTap: onEnterBatch,
+                  child: ExcludeFocus(
+                    child: AppHeaderIconButton(
+                      tooltip: '选择',
+                      onPressed: onEnterBatch,
+                      icon: Icon(
+                        Icons.checklist_rounded,
+                        size: 24,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
       ],
     );
 
     if (!hasInlineSearch) {
+      return SizedBox(
+        key: const ValueKey('songs-header-normal'),
+        height: 44,
+        child: closedBar,
+      );
+    }
+
+    if (!state.searchMode) {
       return SizedBox(
         key: const ValueKey('songs-header-normal'),
         height: 44,
@@ -429,17 +516,11 @@ class SongsHeader extends StatelessWidget {
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          // Prism UI fades the covered app-bar content out of the search layer
-          // and removes it from hit testing while the field owns the toolbar.
-          AnimatedOpacity(
-            opacity: state.searchMode ? 0 : 1,
-            duration: AppMotion.short,
-            curve: AppMotion.emphasized,
+          Positioned.fill(
             child: IgnorePointer(
-              ignoring: state.searchMode,
               child: ExcludeSemantics(
-                excluding: state.searchMode,
-                child: closedBar,
+                excluding: true,
+                child: Opacity(opacity: 0, child: closedBar),
               ),
             ),
           ),
@@ -448,8 +529,7 @@ class SongsHeader extends StatelessWidget {
               title: state.libraryTitle,
               hint: '搜索',
               collapsedContent: const SizedBox.shrink(),
-              closedEndInset:
-                  _songsHeaderActionGap + prism.TonalButtonSize.bar.button,
+              closedEndInset: 0,
               controller: controller,
               focusNode: focusNode,
               expanded: state.searchMode,
@@ -459,93 +539,6 @@ class SongsHeader extends StatelessWidget {
               onClose: state.onCloseSearch ?? () {},
               onChanged: state.onSearchChanged ?? (_) {},
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SongsHeaderIconButton extends StatelessWidget {
-  const _SongsHeaderIconButton({
-    required this.tooltip,
-    required this.icon,
-    required this.onPressed,
-  });
-
-  final String tooltip;
-  final IconData icon;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return prism.TonalButtonTheme(
-      size: prism.TonalButtonSize.bar,
-      glass: prism.LiquidGlassScope.of(context),
-      child: prism.ElasticPress(
-        enabled: onPressed != null,
-        child: prism.IconButton(
-          tooltip: tooltip,
-          onPressed: onPressed,
-          style: headerControlButtonStyle(context),
-          icon: Icon(icon, size: prism.TonalButtonSize.bar.icon),
-        ),
-      ),
-    );
-  }
-}
-
-class _LibraryOverflowMenu extends StatelessWidget {
-  const _LibraryOverflowMenu({
-    this.onOpenHistory,
-    this.onShuffle,
-    this.onUpdatePlaylist,
-    this.updatingPlaylist = false,
-  });
-
-  final VoidCallback? onOpenHistory;
-  final VoidCallback? onShuffle;
-  final VoidCallback? onUpdatePlaylist;
-  final bool updatingPlaylist;
-
-  @override
-  Widget build(BuildContext context) {
-    final glass = prism.LiquidGlassScope.of(context);
-    return prism.PopupAnchor(
-      key: const ValueKey('songs-overflow-menu'),
-      targetBuilder: (open) => prism.TonalButtonTheme(
-        size: prism.TonalButtonSize.bar,
-        glass: glass,
-        child: prism.IconButton(
-          tooltip: '更多歌曲操作',
-          style: const prism.ButtonStyle(
-            shape: CircleBorder(),
-            tapTargetSize: prism.TapTargetSize.padded,
-          ).merge(headerControlButtonStyle(context)),
-          onPressed: open,
-          icon: const glyph.GlyphIcon(glyph.Glyphs.more),
-        ),
-      ),
-      popupBuilder: (_) => prism.PopupMenu(
-        items: [
-          prism.PopupMenuItem(
-            label: '随机播放',
-            glyph: prism_glyphs.AppGlyphs.shuffle,
-            executeImmediately: true,
-            onPressed: onShuffle,
-          ),
-          if (onUpdatePlaylist != null)
-            prism.PopupMenuItem(
-              label: updatingPlaylist ? '正在更新' : '更新歌单',
-              glyph: prism_glyphs.AppGlyphs.refresh,
-              executeImmediately: true,
-              onPressed: updatingPlaylist ? null : onUpdatePlaylist,
-            ),
-          prism.PopupMenuItem(
-            label: '下载历史',
-            glyph: prism_glyphs.AppGlyphs.clock,
-            executeImmediately: true,
-            onPressed: onOpenHistory ?? () => context.go('/downloads'),
           ),
         ],
       ),

@@ -2,14 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 import '../../../theme/app_motion.dart';
+import '../../../theme/app_theme.dart';
 import '../../downloads/download_progress.dart';
-import '../../songs/widgets/song_actions_menu.dart';
+import '../../search/widgets/search_result_tile.dart';
+import '../../songs/widgets/song_row_actions.dart';
 import '../resolved_playlist_track.dart';
 import 'playlist_artwork.dart';
 
-const double _trackCoverSize = 52;
-const double _trackRowMinHeight = 68;
-const double _trackCoverRadius = 10;
+// 与歌单详情页歌曲行（SearchResultTile）同一套：封面 44 纯圆形、行高 62。
+const double _trackCoverSize = kSongRowCoverSize;
+const double _trackRowMinHeight = kSongRowMinHeight;
+const double _trackCoverRadius = _trackCoverSize / 2;
 
 class PlaylistTrackTile extends ConsumerWidget {
   const PlaylistTrackTile({
@@ -25,7 +28,8 @@ class PlaylistTrackTile extends ConsumerWidget {
     required this.onPlay,
     required this.onDownload,
     required this.onAddNext,
-    required this.onRemove,
+    required this.onAddToPlaylist,
+    this.reverseActions = false,
   });
 
   final String playlistId;
@@ -39,7 +43,18 @@ class PlaylistTrackTile extends ConsumerWidget {
   final VoidCallback onPlay;
   final VoidCallback? onDownload;
   final VoidCallback? onAddNext;
-  final VoidCallback onRemove;
+  final VoidCallback? onAddToPlaylist;
+
+  /// 横屏两列的右列：行尾按钮顺序与单列相反。
+  final bool reverseActions;
+
+  static String _subtitle(ResolvedPlaylistTrack item) {
+    final singer = item.track.singer.trim().isEmpty
+        ? '未知歌手'
+        : item.track.singer.trim();
+    final album = item.track.albumName.trim();
+    return album.isEmpty ? singer : '$singer · $album';
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -86,11 +101,13 @@ class PlaylistTrackTile extends ConsumerWidget {
           selected: batchMode && selected,
           hint: batchMode ? '轻触选择歌曲' : '轻触播放',
           child: InkWell(
+            // 整行不参与遥控焦点，行内只有圆形操作按钮可聚焦。
+            canRequestFocus: false,
             onTap: batchMode
                 ? (selectionEnabled ? onToggleSelected : null)
                 : onPlay,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(4, 8, 2, 8),
+              padding: const EdgeInsets.fromLTRB(4, 2, 2, 2),
               child: Row(
                 children: [
                   ResolvingPlaylistTrackArtwork(
@@ -101,19 +118,22 @@ class PlaylistTrackTile extends ConsumerWidget {
                     placeholder: Container(
                       width: _trackCoverSize,
                       height: _trackCoverSize,
-                      color: scheme.secondaryContainer,
-                      alignment: Alignment.center,
-                      child: Text(
-                        '${index + 1}',
-                        style: TextStyle(
-                          color: scheme.onSecondaryContainer,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
+                      decoration: BoxDecoration(
+                        color: scheme.appContainerHighest,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: scheme.outlineVariant.withValues(alpha: 0.24),
                         ),
+                      ),
+                      alignment: Alignment.center,
+                      child: Icon(
+                        Icons.music_note_rounded,
+                        color: scheme.onSurfaceVariant,
+                        size: 19,
                       ),
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -139,7 +159,7 @@ class PlaylistTrackTile extends ConsumerWidget {
                                 style: TextStyle(
                                   color: titleColor,
                                   fontSize: 14,
-                                  fontWeight: FontWeight.w500,
+                                  fontWeight: FontWeight.w600,
                                   height: 1.1,
                                   letterSpacing: 0,
                                 ),
@@ -148,21 +168,27 @@ class PlaylistTrackTile extends ConsumerWidget {
                           ],
                         ),
                         const SizedBox(height: 2),
-                        Text(
-                          [
-                            item.track.singer.trim().isEmpty
-                                ? '未知歌手'
-                                : item.track.singer,
-                            isLocal ? '本地' : item.track.source.label,
-                          ].join(' · '),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: supportingColor,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w500,
-                            height: 1.08,
-                          ),
+                        // 与歌曲行同一套：平台徽标药丸 + 歌手 · 专辑。
+                        Row(
+                          children: [
+                            SourceBadge(
+                              label: isLocal ? '本地' : item.track.source.label,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                _subtitle(item),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: supportingColor,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w500,
+                                  height: 1.08,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -203,13 +229,25 @@ class PlaylistTrackTile extends ConsumerWidget {
                                 ),
                               ),
                             )
-                          : SongActionsMenu.playlist(
-                              key: ValueKey('playlist-menu-${item.track.id}'),
-                              onRemove: onRemove,
+                          : isLocal
+                          ? SongRowActionButtons.local(
+                              key: ValueKey(
+                                'playlist-actions-${item.track.id}',
+                              ),
+                              onPlay: onPlay,
                               onAddNext: onAddNext,
+                              onAddToPlaylist: onAddToPlaylist,
+                              reverse: reverseActions,
+                            )
+                          : SongRowActionButtons.online(
+                              key: ValueKey(
+                                'playlist-actions-${item.track.id}',
+                              ),
+                              onPlay: onPlay,
                               onDownload: onDownload,
+                              onAddToPlaylist: onAddToPlaylist,
                               downloadTask: task,
-                              downloaded: isLocal,
+                              reverse: reverseActions,
                             ),
                     ),
                   ),

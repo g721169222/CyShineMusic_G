@@ -144,6 +144,7 @@ class PlayerController extends StateNotifier<PlayerState>
         _syncBluetoothMetadata();
         _schedulePositionCheckpoint();
         _scheduleGrooveShift();
+        _scheduleNextTrackPreload();
       }),
       _audioHandler.durationStream.listen((duration) {
         if (!mounted || _transportSuppressionToken != null) return;
@@ -289,6 +290,48 @@ class PlayerController extends StateNotifier<PlayerState>
             );
           }),
     );
+  }
+
+  String? _preloadedNextKey;
+
+  /// 主动加载下一首：在线音乐播到 15 秒时，按当前队列（当前歌单 / 播放页
+  /// 播放列表）和循环规则，把接下来要放的那一首提前解析好，切歌时直接命中
+  /// 预解析地址，省掉音源脚本解析的等待。
+  void _scheduleNextTrackPreload() {
+    if (!mounted || state.loading) return;
+    if (!_ref.read(settingsProvider).proactiveNextTrackLoad) return;
+    final track = state.track;
+    if (track == null) return;
+    if (state.position < const Duration(seconds: 15)) return;
+    if (state.duration > Duration.zero && state.position >= state.duration) {
+      return;
+    }
+    final index = _nextQueueIndex(automatic: true);
+    if (index == null || index >= _queue.length) return;
+    final next = _queue[index];
+    final music = next.musicInfo;
+    if (music == null) return;
+    final path = next.savedPath;
+    if (path != null && isLocalAudioSourceAvailable(path)) return;
+    final key = '${track.id}>${next.id}';
+    if (key == _preloadedNextKey) return;
+    _preloadedNextKey = key;
+    unawaited(_warmNextTrack(music, key));
+  }
+
+  Future<void> _warmNextTrack(MusicInfo music, String key) async {
+    final preference = _ref.read(settingsProvider).onlinePlaybackQuality;
+    final resolver = readMusicUrlResolverForTrack(_ref, music.source);
+    try {
+      final quality = preference == OnlinePlaybackQuality.highest
+          ? await resolver.highestQualityFor(music)
+          : (preference.preferredQuality ??
+                music.playbackQualityFor(preference));
+      if (!mounted || _preloadedNextKey != key) return;
+      await resolver.warm(music: music, quality: quality);
+    } catch (_) {
+      // 预载失败不影响播放，切歌时按正常流程解析。
+    }
   }
 
   String? _grooveShiftNativeId;
@@ -450,7 +493,7 @@ class PlayerController extends StateNotifier<PlayerState>
   Set<String> _attemptedRemoteSourceIds = <String>{};
   bool _lateSourceFallbackActive = false;
   int _consecutiveSourceFailureSkips = 0;
-  int _sleepTimerPauseGeneration = 0;
+  final int _sleepTimerPauseGeneration = 0;
   bool _pausedBySleepTimer = false;
   int _softStallRecoveryAttempts = 0;
   Duration _networkStallElapsed = Duration.zero;
@@ -1198,6 +1241,33 @@ class PlayerController extends StateNotifier<PlayerState>
     return _playQueueIndex(index, resetPlayOrder: true);
   }
 
+  /// 把一首歌插入当前播放列表的当前歌曲之后并立即播放，
+  /// 播完这首后继续按原歌单顺序播放。
+  Future<void> insertAfterCurrentAndPlay(DownloadHistoryEntry entry) async {
+    if (!_isPlayableEntry(entry)) {
+      state = state.copyWith(error: '歌曲不可播放');
+      return;
+    }
+    final current = _hasCurrentQueueTrack ? _queue[_queueIndex] : null;
+    if (current == null || _sameEntry(current, entry)) {
+      return playSingleQueueEntry(entry);
+    }
+    _resetFailureBudget();
+    _pendingRestoredSession = null;
+    final list = List<DownloadHistoryEntry>.of(_queue);
+    final existing = list.indexWhere((item) => _sameEntry(item, entry));
+    if (existing >= 0) list.removeAt(existing);
+    final anchor = list.indexWhere((item) => _sameEntry(item, current));
+    final insertAt = anchor < 0 ? list.length : anchor + 1;
+    list.insert(insertAt, entry);
+    _queue = list;
+    _queueIndex = insertAt;
+    _rebuildPlayOrder(anchorIndex: _queueIndex);
+    _syncQueueAvailability();
+    _persistFullSession();
+    return _playQueueEntry(entry);
+  }
+
   /// Replaces a playlist queue after its remaining tracks finish loading,
   /// without restarting or seeking the active track.
   ///
@@ -1224,6 +1294,15 @@ class PlayerController extends StateNotifier<PlayerState>
     _queueIndex = nextIndex;
     _rebuildPlayOrder(anchorIndex: _queueIndex);
     _syncQueueAvailability();
+    // 队列补齐后必须同步到对外暴露的 state.queue：歌曲页加载上限、
+    // 播放列表弹窗以及「定位当前音乐」都读取 state.queue，_queue 私有字段
+    // 只在内部使用，不刷新 state 会让界面一直停留在旧的 40 首队列。
+    state = state.copyWith(
+      queue: List<DownloadHistoryEntry>.unmodifiable(expanded),
+      queueIndex: nextIndex,
+      canPlayPrevious: _canPlayPrevious,
+      canPlayNext: _canPlayNext,
+    );
     _persistFullSession();
     return true;
   }
@@ -1560,20 +1639,24 @@ class PlayerController extends StateNotifier<PlayerState>
     }
   }
 
-  Future<void> pauseForSleepTimer() async {
-    unawaited(
-      AppLogger.write('player-control', 'pause_request source=sleep_timer'),
-    );
-    // Leave an in-flight load intact, but revoke its permission to autoplay.
-    _sleepTimerPauseGeneration++;
-    _pausedBySleepTimer = true;
+  /// 外部（电视端退到后台/退出到桌面）请求暂停：已暂停时什么都不做，
+  /// 不会像 [toggle] 那样在暂停态反而开始播放。
+  Future<void> pause() async {
+    if (!_audioHandler.playing) {
+      if (mounted && state.playing) {
+        state = state.copyWith(playing: false);
+      }
+      return;
+    }
     _cancelNetworkResume();
-    _completionHandledForTrackId = state.track?.id;
+    _networkRetryElapsed = null;
     _resetStallRecovery(position: state.position);
+    unawaited(
+      AppLogger.write('player-control', 'pause_request source=app_background'),
+    );
     await _audioHandler.pause();
-    if (!mounted) return;
-    state = state.copyWith(playing: false);
     _persistPositionCheckpoint();
+    if (mounted) state = state.copyWith(playing: false);
   }
 
   Future<void> toggle() async {
@@ -2419,6 +2502,7 @@ class PlayerController extends StateNotifier<PlayerState>
   }
 
   Future<void> _beginAudioTransition(Object token, MediaItem item) async {
+    _preloadedNextKey = null;
     _resetStallRecovery();
     _bufferingStopwatch?.stop();
     _bufferingStopwatch = null;

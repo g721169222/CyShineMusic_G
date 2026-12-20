@@ -1,11 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../shell/widgets/scrolling_page_header.dart';
 
 import '../../core/api/music_api.dart';
 import '../../core/models/enums.dart';
 import '../../core/models/playlist_summary.dart';
-import '../../core/ui/app_refresh_indicator.dart';
 import '../../core/ui/car_display_layout.dart';
+import '../../core/ui/content_padding.dart';
+import '../../core/ui/discovery_focus.dart';
 import '../../theme/app_motion.dart';
 import '../shell/shell_bottom_area.dart';
 import 'discovery_browse_cache.dart';
@@ -14,7 +19,7 @@ import 'widgets/discovery_helpers.dart';
 import 'widgets/discovery_placeholders.dart';
 import 'widgets/discovery_source_transition.dart';
 import 'widgets/leaderboard_spotlight.dart';
-import 'widgets/masonry_playlist_grid.dart';
+import 'widgets/playlist_square_grid.dart';
 
 class DiscoveryContent extends ConsumerWidget {
   const DiscoveryContent({super.key});
@@ -37,27 +42,28 @@ class _DiscoverySourcePage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final categoryId = ref.watch(selectedDiscoveryCategoryProvider(source));
+    // 横屏：左侧播放器占两列，右侧首排尾格 + 4 列 × 2 行共 9 张；
+    // 竖屏保持 3 列 × 4 行。
+    final landscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
+    final pageSize = landscape ? 9 : playlistSquarePageSize(context);
+    final query = (source: source, limit: pageSize);
     // 分类切换只更新精选歌单，排行榜所在的页面骨架保持挂载。
     return _DiscoveryList(
       source: source,
       categoryId: categoryId,
       browseCache: ref.watch(discoveryBrowseCacheProvider),
-      featured: ref.watch(featuredPlaylistsProvider(source)),
-      onRefresh: () async {
-        ref.invalidate(featuredPlaylistsProvider(source));
-        ref.invalidate(leaderboardBoardsProvider(source));
-        await Future.wait([
-          ref.read(featuredPlaylistsProvider(source).future),
-          ref.read(leaderboardBoardsProvider(source).future),
-        ]);
-      },
-      onRetry: () => ref.invalidate(featuredPlaylistsProvider(source)),
+      featured: ref.watch(featuredPlaylistsProvider(query)),
+      onRetry: () => ref.invalidate(featuredPlaylistsProvider),
+      // 发现页首页只展示固定的 5 行（横屏 2 行），不做上拉加载；
+      // 完整分页在「查看全部」目录页中进行。
+      enablePagination: false,
       onLoadMore: (page) => ref
           .read(musicApiProvider)
           .featuredPlaylists(
             source: source,
             page: page,
-            limit: discoveryPlaylistPageSize,
+            limit: pageSize,
             categoryId: categoryId,
           ),
     );
@@ -70,10 +76,13 @@ class _DiscoveryList extends StatefulWidget {
     required this.categoryId,
     required this.browseCache,
     required this.featured,
-    required this.onRefresh,
     required this.onRetry,
     required this.onLoadMore,
+    this.enablePagination = true,
   });
+
+  /// 是否允许在首页上拉追加歌单。发现页固定行数时关闭。
+  final bool enablePagination;
 
   final MusicSource source;
   final String categoryId;
@@ -81,7 +90,6 @@ class _DiscoveryList extends StatefulWidget {
 
   /// 当前分类的首页数据；loading / error 只影响歌单区块。
   final AsyncValue<List<PlaylistSummary>> featured;
-  final Future<void> Function() onRefresh;
   final VoidCallback onRetry;
   final Future<List<PlaylistSummary>> Function(int page) onLoadMore;
 
@@ -207,6 +215,7 @@ class _DiscoveryListState extends State<_DiscoveryList> {
   }
 
   Future<void> _loadMore() async {
+    if (!widget.enablePagination) return;
     if (_loadingMore || !_hasMore || _loadedItems == null) return;
     final generation = _requestGeneration;
     setState(() {
@@ -239,7 +248,10 @@ class _DiscoveryListState extends State<_DiscoveryList> {
 
   /// 「精选歌单」区块：加载 / 错误 / 空 / 网格。只有这一块随分类切换变化。
   /// 网格是懒加载的 sliver；加载、错误、空态放在常驻的切换器里淡入淡出。
-  List<Widget> _buildFeaturedSlivers(double maxWidth) {
+  List<Widget> _buildFeaturedSlivers(
+    double maxWidth, {
+    bool landscape = false,
+  }) {
     final loaded = _loadedItems;
     Widget status;
     Key key;
@@ -289,9 +301,12 @@ class _DiscoveryListState extends State<_DiscoveryList> {
         ),
       ),
       if (loaded != null && _items.isNotEmpty) ...[
-        SliverMasonryPlaylistGrid(
+        SliverPlaylistSquareGrid(
           key: ValueKey('featured-grid-${widget.categoryId}'),
-          items: _items,
+          items: landscape && _items.length > 1
+              ? _items.skip(1).take(8).toList(growable: false)
+              : _items,
+          columns: landscape ? landscapeContentColumns : null,
           animateInitialItems: false,
           maxWidth: maxWidth,
         ),
@@ -319,63 +334,83 @@ class _DiscoveryListState extends State<_DiscoveryList> {
     ];
   }
 
+  PlaylistSummary? get _landscapeTopItem {
+    final loaded = _loadedItems;
+    if (loaded == null || _items.isEmpty) return null;
+    return _items.first;
+  }
+
+  Widget _landscapeTile(PlaylistSummary item, {int? gridIndex}) {
+    final index = gridIndex;
+    return PlaylistSquareTile(
+      key: ValueKey('discovery-card-${item.key}'),
+      summary: item,
+      reveal: false,
+      focusNode: index == 2 ? discoveryFirstPlaylistFocus : null,
+      focusTargets: index != null && index < 4
+          ? {LogicalKeyboardKey.arrowUp: discoveryPlaylistAllFocus}
+          : null,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final constraints = CarDisplayLayout.contentConstraints(
       context,
       maxWidth: 960,
     );
-    return AppRefreshIndicator(
-      onRefresh: widget.onRefresh,
-      child: CustomScrollView(
-        key: PageStorageKey('discovery-${widget.source.code}-scroll'),
-        controller: _scrollController,
-        physics: const AlwaysScrollableScrollPhysics(
-          parent: BouncingScrollPhysics(),
-        ),
-        slivers: [
-          SliverPadding(
-            padding: EdgeInsets.fromLTRB(
-              12,
-              2,
-              12,
-              ShellBottomArea.contentPadding(context, 156),
-            ),
-            sliver: SliverMainAxisGroup(
-              slivers: [
-                SliverToBoxAdapter(
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: constraints,
-                      child: LeaderboardSpotlight(source: widget.source),
-                    ),
-                  ),
-                ),
-                const SliverToBoxAdapter(child: SizedBox(height: 20)),
-                SliverToBoxAdapter(
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: constraints,
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(2, 0, 2, 10),
-                          child: Text(
-                            '精选歌单',
-                            style: Theme.of(context).textTheme.titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w700),
-                          ),
+    return LayoutBuilder(
+      builder: (context, viewport) {
+        final landscape =
+            MediaQuery.orientationOf(context) == Orientation.landscape;
+        final topItem = landscape ? _landscapeTopItem : null;
+        final scrollView = CustomScrollView(
+          key: PageStorageKey('discovery-${widget.source.code}-scroll'),
+          controller: _scrollController,
+          physics: const AlwaysScrollableScrollPhysics(
+            parent: BouncingScrollPhysics(),
+          ),
+          slivers: [
+            // 与歌曲页一致：顶栏留白由 ScrollHeaderInset 提供。
+            const SliverToBoxAdapter(child: ScrollHeaderSpacer()),
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(
+                landscape ? landscapeRailContentLeft(context) : 12,
+                // 上边界由统一常量 portraitContentTopExtent 给出，这里不再加间距。
+                0,
+                landscape ? landscapeRailMargin : 12,
+                ShellBottomArea.contentPadding(context, 156),
+              ),
+              sliver: SliverMainAxisGroup(
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: constraints,
+                        child: LeaderboardSpotlight(
+                          source: widget.source,
+                          columns: landscape ? landscapeContentColumns : null,
+                          trailing: landscape
+                              ? (topItem == null
+                                    ? const SizedBox.shrink()
+                                    : _landscapeTile(topItem))
+                              : null,
                         ),
                       ),
                     ),
                   ),
-                ),
-                ..._buildFeaturedSlivers(constraints.maxWidth),
-              ],
+                  const SliverToBoxAdapter(child: SizedBox(height: 16)),
+                  ..._buildFeaturedSlivers(
+                    constraints.maxWidth,
+                    landscape: landscape,
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
-      ),
+          ],
+        );
+        return scrollView;
+      },
     );
   }
 }

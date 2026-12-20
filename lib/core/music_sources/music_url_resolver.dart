@@ -1,16 +1,16 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../models/apple_music_service.dart';
 import '../models/enums.dart';
 import '../models/music_info.dart';
 import '../models/music_url.dart';
 import '../services/app_logger.dart';
-import '../storage/apple_music_card_store.dart';
 import 'music_source_controller.dart';
 import 'music_source_models.dart';
 import 'music_source_runtime.dart';
 import 'music_source_store.dart';
-import 'apple_music_resolver.dart';
 
 typedef MusicSourceUrlConsumer<T> =
     Future<T> Function(MusicSourceRecord source, MusicUrl url);
@@ -23,6 +23,9 @@ abstract interface class MusicUrlResolver {
 
   Future<Quality> highestQualityFor(MusicInfo music);
 
+  /// 提前把某一首的可用地址解析好（「主动加载下一首」用）。
+  Future<void> warm({required MusicInfo music, required Quality quality});
+
   Future<MusicSourceFallbackResult<T>> useFirstAvailable<T>({
     required MusicInfo music,
     required Quality quality,
@@ -34,10 +37,9 @@ abstract interface class MusicUrlResolver {
 }
 
 class LocalMusicUrlResolver implements MusicUrlResolver {
-  const LocalMusicUrlResolver(this._ref, [this._appleMusicSelection]);
+  const LocalMusicUrlResolver(this._ref);
 
   final Ref _ref;
-  final Future<AppleMusicService>? _appleMusicSelection;
 
   @override
   Future<MusicUrl> resolve({
@@ -54,13 +56,6 @@ class LocalMusicUrlResolver implements MusicUrlResolver {
 
   @override
   Future<Quality> highestQualityFor(MusicInfo music) async {
-    if (music.source == MusicSource.am) {
-      return highestAppleMusicQuality(
-        _ref,
-        music,
-        selection: _appleMusicSelection,
-      );
-    }
     final sourceState = await _ref.read(musicSourceControllerProvider.future);
     final enabled = sourceState.enabledRecords;
     if (enabled.isEmpty) {
@@ -79,6 +74,29 @@ class LocalMusicUrlResolver implements MusicUrlResolver {
   }
 
   @override
+  Future<void> warm({
+    required MusicInfo music,
+    required Quality quality,
+  }) async {
+    final cache = _ref.read(musicUrlPrefetchCacheProvider);
+    final key = musicUrlPrefetchKey(music, quality);
+    if (cache.lookup(key) != null) return;
+    try {
+      await useFirstAvailable<MusicUrl>(
+        music: music,
+        quality: quality,
+        use: (source, url) async {
+          cache.put(key, source, url);
+          unawaited(warmUpRemoteUrl(url.url));
+          return url;
+        },
+      );
+    } catch (_) {
+      // 预载失败不影响当前播放。
+    }
+  }
+
+  @override
   Future<MusicSourceFallbackResult<T>> useFirstAvailable<T>({
     required MusicInfo music,
     required Quality quality,
@@ -87,17 +105,26 @@ class LocalMusicUrlResolver implements MusicUrlResolver {
     bool Function()? isCancelled,
     bool Function(Object error)? shouldFallbackOnConsumerError,
   }) async {
-    if (music.source == MusicSource.am) {
-      return useAppleMusic(
-        _ref,
-        music: music,
-        quality: quality,
-        use: use,
-        excludedSourceIds: excludedSourceIds,
-        isCancelled: isCancelled,
-        shouldFallbackOnConsumerError: shouldFallbackOnConsumerError,
-        selection: _appleMusicSelection,
-      );
+    final cache = _ref.read(musicUrlPrefetchCacheProvider);
+    final cacheKey = musicUrlPrefetchKey(music, quality);
+    final preloaded = cache.lookup(cacheKey);
+    if (preloaded != null) {
+      try {
+        final value = await use(preloaded.source, preloaded.url);
+        if (isCancelled?.call() ?? false) {
+          throw const MusicSourceFallbackCancelledException();
+        }
+        return MusicSourceFallbackResult(
+          source: preloaded.source,
+          value: value,
+          attemptedSourceIds: [preloaded.source.id],
+        );
+      } on MusicSourceFallbackCancelledException {
+        rethrow;
+      } catch (_) {
+        // 预解析的地址可能已过期，丢掉后按正常流程重新解析。
+        cache.remove(cacheKey);
+      }
     }
     final sourceState = await _ref.read(musicSourceControllerProvider.future);
     if (sourceState.enabledRecords.isEmpty) {
@@ -306,11 +333,72 @@ final musicUrlResolverProvider = Provider<MusicUrlResolver>(
 );
 
 MusicUrlResolver readMusicUrlResolverForTrack(Ref ref, MusicSource source) {
-  final resolver = ref.read(musicUrlResolverProvider);
-  if (source != MusicSource.am || resolver is! LocalMusicUrlResolver) {
-    return resolver;
+  return ref.read(musicUrlResolverProvider);
+}
+
+/// 预解析结果的有效期：地址带签名，放久了会失效。
+const Duration musicUrlPrefetchTtl = Duration(minutes: 6);
+
+String musicUrlPrefetchKey(MusicInfo music, Quality quality) =>
+    '${music.source.code}:${music.id}:${quality.code}';
+
+class PrefetchedMusicUrl {
+  const PrefetchedMusicUrl(this.source, this.url, this.createdAt);
+
+  final MusicSourceRecord source;
+  final MusicUrl url;
+  final DateTime createdAt;
+}
+
+/// 「主动加载下一首」用的预解析地址缓存，命中后切歌可以跳过音源脚本解析。
+class MusicUrlPrefetchCache {
+  final Map<String, PrefetchedMusicUrl> _entries =
+      <String, PrefetchedMusicUrl>{};
+
+  PrefetchedMusicUrl? lookup(String key) {
+    final entry = _entries[key];
+    if (entry == null) return null;
+    if (DateTime.now().difference(entry.createdAt) > musicUrlPrefetchTtl) {
+      _entries.remove(key);
+      return null;
+    }
+    return entry;
   }
-  // Read together with MusicApi so audio and metadata share the service even
-  // if the user changes it during HLS preparation or metadata embedding.
-  return LocalMusicUrlResolver(ref, ref.read(appleMusicServiceProvider.future));
+
+  void put(String key, MusicSourceRecord source, MusicUrl url) {
+    if (url.url.trim().isEmpty) return;
+    _entries[key] = PrefetchedMusicUrl(source, url, DateTime.now());
+    if (_entries.length > 12) {
+      _entries.remove(_entries.keys.first);
+    }
+  }
+
+  void remove(String key) => _entries.remove(key);
+}
+
+final musicUrlPrefetchCacheProvider = Provider<MusicUrlPrefetchCache>(
+  (ref) => MusicUrlPrefetchCache(),
+);
+
+/// 只读一小段把 DNS/TLS 和 CDN 节点预热，真正的缓冲交给播放器。
+Future<void> warmUpRemoteUrl(String url) async {
+  final uri = Uri.tryParse(url);
+  if (uri == null || !uri.isScheme('http') && !uri.isScheme('https')) return;
+  final client = HttpClient()
+    ..connectionTimeout = const Duration(seconds: 6)
+    ..autoUncompress = true;
+  try {
+    final request = await client.getUrl(uri);
+    request.headers.set(HttpHeaders.rangeHeader, 'bytes=0-131071');
+    final response = await request.close();
+    var received = 0;
+    await for (final chunk in response) {
+      received += chunk.length;
+      if (received >= 131072) break;
+    }
+  } catch (_) {
+    // 预热失败无副作用。
+  } finally {
+    client.close(force: true);
+  }
 }

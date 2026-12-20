@@ -1,23 +1,29 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../core/ui/discovery_focus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/models/enums.dart';
 import '../../core/models/leaderboard_info.dart';
 import '../../core/models/online_collection_kind.dart';
-import '../../core/storage/settings_store.dart';
 import '../../core/ui/app_refresh_indicator.dart';
+import '../../core/device/device_profile.dart';
 import '../../core/ui/container_transform.dart';
 import '../../core/ui/widgets/spring_artwork_hero.dart';
+import '../../core/ui/content_padding.dart';
 import '../../core/ui/car_display_layout.dart';
-import '../shell/widgets/scrolling_page_header.dart';
-import '../playlists/widgets/immersive_playlist_chrome.dart';
-import '../playlists/widgets/expanding_header_search.dart';
+import '../shell/widgets/portrait_top_nav.dart';
+import 'widgets/landscape_page_title_row.dart';
 import '../shell/shell_bottom_area.dart';
 import 'discovery_controller.dart';
 import 'widgets/discovery_placeholders.dart';
 import 'widgets/leaderboard_artwork.dart';
 import 'widgets/discovery_prism_surface.dart';
+import '../../core/ui/focusable_tap.dart';
+import 'widgets/playlist_square_grid.dart';
+import '../../core/ui/app_corner.dart';
 
 class LeaderboardsPage extends ConsumerStatefulWidget {
   const LeaderboardsPage({super.key, required this.source});
@@ -29,74 +35,37 @@ class LeaderboardsPage extends ConsumerStatefulWidget {
 }
 
 class _LeaderboardsPageState extends ConsumerState<LeaderboardsPage> {
-  final _searchController = TextEditingController();
-  final _searchFocusNode = FocusNode(debugLabel: 'leaderboards-search');
-  bool _searchMode = false;
-  LocalHistoryEntry? _searchHistory;
+  bool _pendingInitialGridFocus = true;
   MusicSource get source => widget.source;
 
-  @override
-  void dispose() {
-    _searchMode = false;
-    _searchHistory?.remove();
-    _searchFocusNode.dispose();
-    _searchController.dispose();
-    super.dispose();
-  }
-
-  void _openSearch() {
-    setState(() => _searchMode = true);
-    _searchHistory = LocalHistoryEntry(
-      onRemove: () {
-        _searchHistory = null;
-        if (mounted && _searchMode) _closeSearch();
-      },
-    );
-    ModalRoute.of(context)?.addLocalHistoryEntry(_searchHistory!);
-  }
-
-  void _closeSearch() {
-    if (_searchHistory != null) {
-      _searchHistory!.remove();
-      return;
-    }
-    _searchFocusNode.unfocus();
-    _searchController.clear();
-    if (mounted) setState(() => _searchMode = false);
+  /// 电视：从发现页「查看全部」进来、榜单数据就绪后，焦点默认落第一格。
+  void _scheduleInitialGridFocus() {
+    if (!_pendingInitialGridFocus) return;
+    _pendingInitialGridFocus = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (DeviceKindScope.maybeOf(context) == DeviceKind.tv) {
+        PlayerFocusRelay.focusWhenReady(leaderboardsGridFirstFocusKey);
+      }
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final boards = ref.watch(leaderboardBoardsProvider(source));
-    final carPadModeEnabled = ref.watch(
-      settingsProvider.select((settings) => settings.carPadModeEnabled),
-    );
+    final carPadModeEnabled = CarDisplayLayout.wideOf(context);
+    final landscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
+    // 竖屏与横屏统一：顶部导航条常驻，内容从导航条下方开始，
+    // 榜单格子按推荐页的圆角正方形格子从上到下排列（竖屏 3 列、横屏 4 列）。
     return Scaffold(
-      body: ScrollingPageHeader(
-        topInset: MediaQuery.viewPaddingOf(context).top + 72,
-        headerBuilder: (context, scrollOffset) => ImmersivePlaylistTopBar(
-          title: '排行榜',
-          onImage: false,
-          onBack: _searchMode ? _closeSearch : null,
-          titleContent: ExpandingHeaderSearch(
-            title: '排行榜',
-            controller: _searchController,
-            focusNode: _searchFocusNode,
-            expanded: _searchMode,
-            onOpen: _openSearch,
-            onClose: _closeSearch,
-            onChanged: (_) => setState(() {}),
-            hint: '搜索排行榜',
-            tooltip: '搜索排行榜',
-          ),
-        ),
-        child: Builder(
-          builder: (context) => _buildBoards(
-            context,
-            ref,
-            boards,
-            carPadModeEnabled: carPadModeEnabled,
-          ),
+      body: Builder(
+        builder: (context) => _buildBoards(
+          context,
+          ref,
+          boards,
+          carPadModeEnabled: carPadModeEnabled,
+          landscape: landscape,
         ),
       ),
     );
@@ -107,6 +76,7 @@ class _LeaderboardsPageState extends ConsumerState<LeaderboardsPage> {
     WidgetRef ref,
     AsyncValue<List<LeaderboardSummary>> boards, {
     required bool carPadModeEnabled,
+    bool landscape = false,
   }) {
     return boards.when(
       loading: () => const DiscoveryLoading(),
@@ -115,14 +85,8 @@ class _LeaderboardsPageState extends ConsumerState<LeaderboardsPage> {
         onRetry: () => ref.invalidate(leaderboardBoardsProvider(source)),
       ),
       data: (allItems) {
-        final terms = _searchController.text
-            .trim()
-            .toLowerCase()
-            .split(RegExp(r'\s+'))
-            .where((s) => s.isNotEmpty);
-        final items = allItems
-            .where((board) => terms.every(board.name.toLowerCase().contains))
-            .toList();
+        final items = allItems;
+        if (items.isNotEmpty) _scheduleInitialGridFocus();
         return AppRefreshIndicator(
           onRefresh: () async {
             ref.invalidate(leaderboardBoardsProvider(source));
@@ -134,7 +98,36 @@ class _LeaderboardsPageState extends ConsumerState<LeaderboardsPage> {
               parent: BouncingScrollPhysics(),
             ),
             slivers: [
-              const SliverToBoxAdapter(child: ScrollHeaderSpacer()),
+              SliverToBoxAdapter(
+                child: SizedBox(
+                  height:
+                      MediaQuery.viewPaddingOf(context).top +
+                      (landscape
+                          ? portraitContentTopExtent
+                          : portraitTopNavExtent + 8),
+                ),
+              ),
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(
+                  contentLeftPadding(context, portrait: 14),
+                  0,
+                  contentSidePadding(context, portrait: 14),
+                  0,
+                ),
+                sliver: SliverToBoxAdapter(
+                  child: LandscapePageTitleRow(
+                    title: '排行榜',
+                    backRelayKey: leaderboardsTopBackFocusKey,
+                    onBack: () {
+                      if (context.canPop()) {
+                        context.pop();
+                        return;
+                      }
+                      context.go('/');
+                    },
+                  ),
+                ),
+              ),
               SliverToBoxAdapter(
                 child: Center(
                   child: ConstrainedBox(
@@ -143,7 +136,14 @@ class _LeaderboardsPageState extends ConsumerState<LeaderboardsPage> {
                       maxWidth: 1040,
                     ),
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 6, 14, 16),
+                      padding: EdgeInsets.fromLTRB(
+                        landscape
+                            ? contentLeftPadding(context, portrait: 14)
+                            : contentSidePadding(context, portrait: 14),
+                        6,
+                        contentSidePadding(context, portrait: 14),
+                        16,
+                      ),
                       child: Row(
                         children: [
                           Container(
@@ -153,7 +153,9 @@ class _LeaderboardsPageState extends ConsumerState<LeaderboardsPage> {
                               color: Theme.of(
                                 context,
                               ).colorScheme.secondaryContainer,
-                              borderRadius: BorderRadius.circular(12),
+                              borderRadius: BorderRadius.circular(
+                                appRectRadius,
+                              ),
                             ),
                             child: Icon(
                               Icons.leaderboard_rounded,
@@ -200,37 +202,35 @@ class _LeaderboardsPageState extends ConsumerState<LeaderboardsPage> {
                 ),
               SliverLayoutBuilder(
                 builder: (context, constraints) {
-                  final width = constraints.crossAxisExtent;
-                  final columns = carPadModeEnabled
-                      ? (width >= 1000
-                            ? 5
-                            : width >= 720
-                            ? 4
-                            : 3)
-                      : switch (width) {
-                          >= 1000 => 5,
-                          >= 720 => 4,
-                          >= 500 => 3,
-                          _ => 2,
-                        };
+                  // 与发现页精选歌单一致：竖屏 3 列、横屏 6 列（满宽无左栏），圆角正方形。
+                  final columns = playlistSquareColumns(context);
+                  final startPad = contentLeftPadding(context);
+                  final endPad = contentSidePadding(context);
                   return SliverPadding(
                     padding: EdgeInsets.fromLTRB(
-                      12,
+                      startPad,
                       0,
-                      12,
+                      endPad,
                       ShellBottomArea.contentPadding(context, 156),
                     ),
                     sliver: SliverGrid.builder(
                       itemCount: items.length,
                       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                         crossAxisCount: columns,
-                        mainAxisSpacing: 12,
-                        crossAxisSpacing: 12,
-                        childAspectRatio: 0.82,
+                        mainAxisSpacing: 10,
+                        crossAxisSpacing: 10,
+                        childAspectRatio: 1,
                       ),
                       itemBuilder: (context, index) => _LeaderboardGridCard(
                         board: items[index],
                         index: index,
+                        relayKey: index == 0
+                            ? leaderboardsGridFirstFocusKey
+                            : null,
+                        // 第一排上键回顶栏返回键。
+                        upRelayKey: index < columns
+                            ? leaderboardsTopBackFocusKey
+                            : null,
                       ),
                     ),
                   );
@@ -245,14 +245,30 @@ class _LeaderboardsPageState extends ConsumerState<LeaderboardsPage> {
 }
 
 class _LeaderboardGridCard extends ConsumerWidget {
-  const _LeaderboardGridCard({required this.board, required this.index});
+  const _LeaderboardGridCard({
+    required this.board,
+    required this.index,
+    this.relayKey,
+    this.upRelayKey,
+  });
 
   final LeaderboardSummary board;
   final int index;
+  final String? relayKey;
+
+  /// 非空时：上键按名称跳到该焦点位（顶栏返回键）。
+  final String? upRelayKey;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
+    final dark = scheme.brightness == Brightness.dark;
+    final scrimBottom = dark
+        ? scheme.surfaceContainer
+        : const Color(0xFFFFFFFF);
+    final scrimTop = dark
+        ? scrimBottom.withValues(alpha: 0)
+        : const Color(0x00FFFFFF);
     final identity = (source: board.source, boardId: board.boardId);
     final preview = ref
         .watch(leaderboardPreviewProvider(identity))
@@ -261,52 +277,64 @@ class _LeaderboardGridCard extends ConsumerWidget {
     final coverUrl =
         ref.watch(leaderboardArtworkProvider(identity)) ?? board.coverUrl;
     final resolved = (preview ?? board).copyWith(coverUrl: coverUrl);
-    const radius = BorderRadius.all(Radius.circular(20));
+    final radius = BorderRadius.all(Radius.circular(appRectRadius));
     return DiscoveryReveal(
-      delay: Duration(milliseconds: (index % 6) * 30),
+      delay: Duration(milliseconds: (index % 9) * 26),
       child: DiscoveryPrismSurface(
         key: ValueKey('leaderboard-card-${board.key}'),
         borderRadius: radius,
-        shadows: [
-          BoxShadow(
-            color: scheme.shadow.withValues(alpha: 0.10),
-            blurRadius: 22,
-            offset: const Offset(0, 8),
-          ),
-        ],
-        child: Material(
-          color: Colors.transparent,
-          clipBehavior: Clip.antiAlias,
+        child: FocusableTap(
+          focusNode: index == 0 ? leaderboardsFirstFocus : null,
+          relayKey: relayKey,
+          keyActions: upRelayKey == null
+              ? null
+              : {
+                  LogicalKeyboardKey.arrowUp: () =>
+                      PlayerFocusRelay.focus(upRelayKey!),
+                },
           borderRadius: radius,
-          child: InkWell(
-            onTap: () => context.push(
-              '/discover/leaderboards/${board.source.code}/${board.boardId}',
-              extra: ContainerTransformExtra(
-                resolved,
-                // 详情页从这张卡片展开，封面 Hero 沿同一条曲线飞到头图。
-                origin: ContainerTransformOrigin.capture(
-                  context,
-                  borderRadius: radius,
-                  color: scheme.surfaceContainer,
-                  revealPadding: ShellBottomArea.revealPaddingOf(context),
-                ),
+          onTap: () => context.push(
+            '/discover/leaderboards/${board.source.code}/${board.boardId}',
+            extra: ContainerTransformExtra(
+              resolved,
+              origin: ContainerTransformOrigin.capture(
+                context,
+                borderRadius: radius,
+                color: scheme.surfaceContainer,
+                revealPadding: ShellBottomArea.revealPaddingOf(context),
               ),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: SpringArtworkHero(
+          ),
+          child: Material(
+            color: Colors.transparent,
+            clipBehavior: Clip.antiAlias,
+            borderRadius: radius,
+            child: InkWell(
+              // 焦点由外层 FocusableTap 承担，避免双重高亮。
+              canRequestFocus: false,
+              onTap: () => context.push(
+                '/discover/leaderboards/${board.source.code}/${board.boardId}',
+                extra: ContainerTransformExtra(
+                  resolved,
+                  origin: ContainerTransformOrigin.capture(
+                    context,
+                    borderRadius: radius,
+                    color: scheme.surfaceContainer,
+                    revealPadding: ShellBottomArea.revealPaddingOf(context),
+                  ),
+                ),
+              ),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  SpringArtworkHero(
                     tag: onlinePlaylistArtworkHeroTag(
                       board.source,
                       board.boardId,
                       kind: OnlineCollectionKind.leaderboard,
                     ),
                     child: HeroArtworkShape(
-                      // 封面贴着卡片顶部，只有上方两角跟随卡片圆角。
-                      borderRadius: const BorderRadius.vertical(
-                        top: Radius.circular(20),
-                      ),
+                      borderRadius: radius,
                       child: LeaderboardArtwork(
                         name: board.name,
                         index: index,
@@ -314,46 +342,68 @@ class _LeaderboardGridCard extends ConsumerWidget {
                       ),
                     ),
                   ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(11, 9, 9, 10),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              board.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: scheme.onSurface,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              board.updateFrequency ?? '实时更新',
-                              style: TextStyle(
-                                color: scheme.onSurfaceVariant,
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
-                        ),
+                  // 文字衬板渐变：浅色模式由透明渐白，深色模式由透明渐变为
+                  // 卡片深色表面，保证封面与文字在深色界面下协调可读。
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [scrimTop, scrimBottom],
                       ),
-                      Icon(
-                        Icons.chevron_right_rounded,
-                        size: 19,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ],
+                    ),
                   ),
-                ),
-              ],
+                  Positioned(
+                    left: 2,
+                    right: 2,
+                    bottom: 2,
+                    // 文字板与发现页榜单格子完全一致：8/7 内边距、
+                    // 标题两行 14sp/w700、副行 11sp/w500。
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 7, 8, 7),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SizedBox(
+                            height: 35,
+                            child: Align(
+                              alignment: Alignment.bottomLeft,
+                              child: Text(
+                                board.name,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: dark
+                                      ? scheme.onSurface
+                                      : const Color(0xFF101317),
+                                  fontSize: 14,
+                                  height: 1.26,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            board.updateFrequency ??
+                                '${board.source.label} · 实时更新',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: dark
+                                  ? scheme.onSurfaceVariant
+                                  : const Color(0xFF5A6472),
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

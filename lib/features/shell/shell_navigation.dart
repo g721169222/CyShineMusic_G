@@ -66,18 +66,32 @@ void navigateToShellTab(
   WidgetRef ref,
   String location,
   String routeLocation,
-  String path,
-) {
+  String path, {
+  bool resetBranch = false,
+}) {
   _dismissTransientRoutes(context);
   final targetIndex = toolbarIndexFor(path);
   final switchesTab = toolbarIndexFor(location) != targetIndex;
+  // 下载历史物理上挂在歌曲分支里：从它点「歌曲」要回歌曲页本身，
+  // 不能 goBranch 又落回分支栈顶的下载历史。
+  if (location == '/downloads' && targetIndex == 1) {
+    context.go('/songs');
+    return;
+  }
   final navigation = ShellTabNavigationScope.maybeOf(context);
   if (switchesTab && navigation != null) {
-    navigation.goBranch(targetIndex == 3 ? 2 : targetIndex);
+    // [resetBranch]：电视点胶囊回「发现/设置」时总是回到该分支的一级页面，
+    // 不恢复上次停留的二级/详情页。
+    navigation.goBranch(
+      targetIndex == 3 ? 2 : targetIndex,
+      initialLocation: resetBranch,
+    );
     return;
   }
   final target = switchesTab
-      ? (ref.read(tabLocationMemoryProvider)[targetIndex] ?? path)
+      ? (resetBranch
+            ? path
+            : (ref.read(tabLocationMemoryProvider)[targetIndex] ?? path))
       : path;
   if (target != routeLocation) {
     context.go(target, extra: switchesTab ? const ShellTabSwitch() : null);

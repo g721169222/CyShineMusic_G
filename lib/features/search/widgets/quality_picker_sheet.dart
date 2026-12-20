@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../../core/models/enums.dart';
 import '../../../core/models/music_info.dart';
@@ -8,37 +7,20 @@ import '../../../core/music_sources/music_source_controller.dart';
 import '../../../core/music_sources/music_url_resolver.dart';
 import '../../../core/services/download_service.dart';
 import '../../../core/ui/app_toast.dart';
-import '../../../core/ui/app_sheet.dart';
 import '../../../core/ui/widgets/app_confirmation_buttons.dart';
-import '../../../core/ui/widgets/quality_option_tile.dart';
 import '../../../core/ui/expressive_download_button.dart';
 import '../../music_sources/music_source_action_guard.dart';
+import '../../../core/ui/app_corner.dart';
+import '../../../core/ui/focusable_tap.dart';
 
 Future<void> showQualityPickerSheet(
   BuildContext context,
-  MusicInfo music, {
-  bool asSheet = false,
-}) async {
+  MusicInfo music,
+) async {
   final available = await ensureOnlineMusicSourcesAvailable(context, [
     music.source,
   ]);
   if (!available || !context.mounted) return;
-  // Only the player cover opts into the nested sheet presentation.
-  if (asSheet) {
-    await showAppSheet<void>(
-      context: context,
-      detents: prism.snapSheetDetents,
-      neutralSurface: true,
-      fitsContent: true,
-      floating: true,
-      builder: (_) => QualityPickerSheet(
-        music: music,
-        toastContext: context,
-        asSheet: true,
-      ),
-    );
-    return;
-  }
   await showDialog<void>(
     context: context,
     useRootNavigator: true,
@@ -52,12 +34,10 @@ class QualityPickerSheet extends ConsumerStatefulWidget {
     super.key,
     required this.music,
     required this.toastContext,
-    this.asSheet = false,
   });
 
   final MusicInfo music;
   final BuildContext toastContext;
-  final bool asSheet;
 
   @override
   ConsumerState<QualityPickerSheet> createState() => _QualityPickerSheetState();
@@ -86,44 +66,12 @@ class _QualityPickerSheetState extends ConsumerState<QualityPickerSheet> {
       _selected = fallback.first.type;
     }
 
-    if (widget.asSheet) {
-      return AppSheetLayout(
-        title: '下载音质',
-        centerTitle: true,
-        subtitle:
-            '${widget.music.name} · '
-            '${widget.music.singer.isEmpty ? '未知歌手' : widget.music.singer}',
-        body: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              prism.generateGroup([
-                for (final option in fallback)
-                  QualityOptionTile(
-                    key: ValueKey(
-                      'download-quality-option-${option.type.code}',
-                    ),
-                    option: option,
-                    source: widget.music.source,
-                    selected: false,
-                    showSelection: false,
-                    onPressed: _submitting
-                        ? null
-                        : () => _download(option.type),
-                  ),
-              ]),
-              const prism.ListFooter(text: '轻点音质即可加入下载队列。'),
-            ],
-          ),
-        ),
-      );
-    }
-
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 22, vertical: 24),
       backgroundColor: scheme.surfaceContainerHigh,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(appRectRadius),
+      ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 420),
         child: Padding(
@@ -202,26 +150,36 @@ class _QualityPickerSheetState extends ConsumerState<QualityPickerSheet> {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    for (final q in fallback)
-                      ChoiceChip(
-                        label: Text(_qualityLabel(q)),
-                        selected: _selected == q.type,
-                        selectedColor: scheme.secondaryContainer,
-                        checkmarkColor: scheme.onSecondaryContainer,
-                        labelStyle: TextStyle(
-                          color: _selected == q.type
-                              ? scheme.onSecondaryContainer
-                              : scheme.onSurfaceVariant,
-                          fontWeight: _selected == q.type
-                              ? FontWeight.w600
-                              : FontWeight.w500,
-                        ),
-                        onSelected: _submitting
+                    for (final (index, q) in fallback.indexed)
+                      TvButtonFocus(
+                        onPressed: _submitting
                             ? null
-                            : (_) => setState(() {
+                            : () => setState(() {
                                 _selected = q.type;
                                 _selectionWasUserChosen = true;
                               }),
+                        autofocus: index == 0,
+                        borderRadius: pillBorderRadius,
+                        child: ChoiceChip(
+                          label: Text(_qualityLabel(q)),
+                          selected: _selected == q.type,
+                          selectedColor: scheme.secondaryContainer,
+                          checkmarkColor: scheme.onSecondaryContainer,
+                          labelStyle: TextStyle(
+                            color: _selected == q.type
+                                ? scheme.onSecondaryContainer
+                                : scheme.onSurfaceVariant,
+                            fontWeight: _selected == q.type
+                                ? FontWeight.w600
+                                : FontWeight.w500,
+                          ),
+                          onSelected: _submitting
+                              ? null
+                              : (_) => setState(() {
+                                  _selected = q.type;
+                                  _selectionWasUserChosen = true;
+                                }),
+                        ),
                       ),
                   ],
                 ),
@@ -305,9 +263,7 @@ class _QualityPickerSheetState extends ConsumerState<QualityPickerSheet> {
 
   String _qualityLabel(QualityOption option) {
     final size = option.size?.trim();
-    final label = widget.music.source == MusicSource.am
-        ? qualityName(option.type, source: MusicSource.am)
-        : option.type.code;
+    final label = option.type.code;
     return size == null || size.isEmpty ? label : '$label · $size';
   }
 

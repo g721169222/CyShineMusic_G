@@ -33,7 +33,7 @@ enum SongSortMode {
 class SongsToolbarState {
   const SongsToolbarState({
     this.owner,
-    this.libraryTitle = '歌曲',
+    this.libraryTitle = '本地歌单',
     this.activePlaylistId,
     this.songCount = 0,
     this.selectedCount = 0,
@@ -46,14 +46,20 @@ class SongsToolbarState {
     this.onCloseSearch,
     this.onSearchChanged,
     this.onSelectLibraryPlaylist,
+    this.onSelectCurrentOnline,
     this.onOpenPlaylists,
     this.onSearch,
     this.onShuffle,
     this.onOpenHistory,
     this.onUpdatePlaylist,
     this.updatingPlaylist = false,
+    this.showPlaylistManagement = false,
     this.onToggleBatch,
+    this.onEnterBatch,
+    this.onOpenSort,
+    this.sortTooltip,
     this.onToggleSelectAll,
+    this.batchActions = const <Widget>[],
   });
 
   final Object? owner;
@@ -70,14 +76,28 @@ class SongsToolbarState {
   final VoidCallback? onCloseSearch;
   final ValueChanged<String>? onSearchChanged;
   final ValueChanged<String?>? onSelectLibraryPlaylist;
+  final VoidCallback? onSelectCurrentOnline;
   final VoidCallback? onOpenPlaylists;
   final VoidCallback? onSearch;
   final VoidCallback? onShuffle;
   final VoidCallback? onOpenHistory;
   final VoidCallback? onUpdatePlaylist;
   final bool updatingPlaylist;
+
+  /// 仅在「收藏的歌单」视图下显示右上角的歌单管理入口。
+  final bool showPlaylistManagement;
   final VoidCallback? onToggleBatch;
+
+  /// 进入批量选择的「选择」圆形按钮回调（与返回按钮同款，位于顶栏最右）。
+  final VoidCallback? onEnterBatch;
+
+  /// 列表页顶栏的排序圆形按钮（仅本地歌单/本地歌曲视图提供）。
+  final VoidCallback? onOpenSort;
+  final String? sortTooltip;
   final VoidCallback? onToggleSelectAll;
+
+  /// 批量模式下顶栏右侧的一排圆形按钮（从左到右的顺序）。
+  final List<Widget> batchActions;
 
   bool get attached => owner != null;
   bool get hasSongs => songCount > 0;
@@ -96,6 +116,8 @@ class SongsToolbarState {
     required bool searchAutoFocus,
     required bool canUpdatePlaylist,
     required bool updatingPlaylist,
+    required bool showPlaylistManagement,
+    required bool canSort,
   }) {
     return identical(this.owner, owner) &&
         this.libraryTitle == libraryTitle &&
@@ -107,7 +129,9 @@ class SongsToolbarState {
         this.searchMode == searchMode &&
         this.searchAutoFocus == searchAutoFocus &&
         (onUpdatePlaylist != null) == canUpdatePlaylist &&
-        this.updatingPlaylist == updatingPlaylist;
+        this.updatingPlaylist == updatingPlaylist &&
+        this.showPlaylistManagement == showPlaylistManagement &&
+        (onOpenSort != null) == canSort;
   }
 }
 
@@ -141,6 +165,13 @@ final songsLibraryPlaylistIdProvider =
     NotifierProvider<SongsLibraryPlaylistIdNotifier, String?>(
       SongsLibraryPlaylistIdNotifier.new,
     );
+
+/// Whether the Songs header is showing the online playlist currently chosen
+/// from discovery instead of the local library / a saved playlist.
+/// null 表示跟随默认：有当前在线歌单时默认就选中「当前歌单」。
+final songsLibraryShowsCurrentOnlineProvider = StateProvider<bool?>(
+  (ref) => null,
+);
 
 final songsToolbarStateProvider = StateProvider<SongsToolbarState>(
   (ref) => const SongsToolbarState(),

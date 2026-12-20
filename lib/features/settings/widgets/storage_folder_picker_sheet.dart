@@ -1,11 +1,15 @@
-import 'settings_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../../core/services/storage_browser_service.dart';
+import '../../../core/ui/app_floating_dialog.dart';
+import '../../../core/ui/focusable_tap.dart';
 import '../../../core/ui/widgets/app_navigation_button.dart';
 import '../../../theme/app_motion.dart';
+import '../../../core/ui/app_corner.dart';
 
+/// 选择文件夹 / 脚本文件：统一用与「选择下载音质」一致的悬浮窗口呈现
+/// （原半屏 Sheet 改为居中圆角弹窗，横竖屏、电视与手机一致）。
 Future<String?> showStorageFolderPickerSheet(
   BuildContext context, {
   String title = '选择文件夹',
@@ -13,14 +17,10 @@ Future<String?> showStorageFolderPickerSheet(
   Set<String>? fileExtensions,
   StorageBrowserService service = const StorageBrowserService(),
 }) {
-  return showSettingsSheet<String>(
+  return showAppFloatingDialog<String>(
     context: context,
-    useRootNavigator: true,
-
-    heightFraction: 0.76,
-    maxHeight: 800,
-
-    builder: (context) => StorageFolderPickerSheet(
+    maxHeightFactor: 0.78,
+    builder: (_) => StorageFolderPickerSheet(
       title: title,
       initialPath: initialPath,
       fileExtensions: fileExtensions,
@@ -121,40 +121,139 @@ class _StorageFolderPickerSheetState extends State<StorageFolderPickerSheet> {
     _load();
   }
 
+  bool get _canGoUp => _currentPath != null || _history.isNotEmpty;
+
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final currentPath = _currentPath;
     return PopScope<String>(
       canPop: currentPath == null,
       onPopInvokedWithResult: (didPop, result) {
         if (!didPop) _back();
       },
-      child: SettingsSheetLayout(
-        title: widget.title,
-        subtitle: currentPath ?? '存储位置',
-        onClose: () => Navigator.of(context).pop(),
-        leading: currentPath == null && _history.isEmpty
-            ? null
-            : AppNavigationButton.back(tooltip: '返回上一级', onPressed: _back),
-        trailing: prism.IconButton(
-          tooltip: '刷新',
-          onPressed: _loading ? null : _load,
-          icon: const Icon(Icons.refresh_rounded),
-        ),
-        body: _buildBody(context),
-        actions: [
-          prism.OutlinedButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('取消'),
-          ),
-          if (widget.fileExtensions == null)
-            prism.FilledButton.icon(
-              onPressed: currentPath == null || _loading || _error != null
-                  ? null
-                  : () => Navigator.of(context).pop(currentPath),
-              icon: const Icon(Icons.check_rounded),
-              label: const Text('选择此文件夹'),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 18, 10, 8),
+            child: Row(
+              children: [
+                if (_canGoUp) ...[
+                  TvButtonFocus(
+                    borderRadius: pillBorderRadius,
+                    onPressed: _back,
+                    child: AppNavigationButton.back(
+                      tooltip: '返回上一级',
+                      onPressed: _back,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                ] else ...[
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: scheme.secondaryContainer,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      widget.fileExtensions == null
+                          ? Icons.folder_rounded
+                          : Icons.javascript_rounded,
+                      color: scheme.onSecondaryContainer,
+                      size: 24,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        widget.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: scheme.onSurface,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
+                          height: 1.1,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        currentPath ?? '存储位置',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: scheme.onSurfaceVariant,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                TvButtonFocus(
+                  borderRadius: pillBorderRadius,
+                  onPressed: _loading ? null : _load,
+                  child: AppHeaderIconButton(
+                    tooltip: '刷新',
+                    onPressed: _loading ? null : _load,
+                    icon: Icon(
+                      Icons.refresh_rounded,
+                      size: 20,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                TvButtonFocus(
+                  borderRadius: pillBorderRadius,
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: AppNavigationButton.close(
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                ),
+              ],
             ),
+          ),
+          Flexible(child: _buildBody(context)),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 6, 20, 16),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              spacing: 8,
+              children: [
+                TvButtonFocus(
+                  borderRadius: pillBorderRadius,
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: prism.OutlinedButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const Text('取消'),
+                  ),
+                ),
+                if (widget.fileExtensions == null)
+                  TvButtonFocus(
+                    borderRadius: pillBorderRadius,
+                    onPressed: currentPath == null || _loading || _error != null
+                        ? null
+                        : () => Navigator.of(context).pop(currentPath),
+                    child: prism.FilledButton.icon(
+                      onPressed:
+                          currentPath == null || _loading || _error != null
+                          ? null
+                          : () => Navigator.of(context).pop(currentPath),
+                      icon: const Icon(Icons.check_rounded),
+                      label: const Text('选择此文件夹'),
+                    ),
+                  ),
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -197,11 +296,17 @@ class _StorageFolderPickerSheetState extends State<StorageFolderPickerSheet> {
       duration: AppMotion.medium,
       child: ListView.builder(
         key: ValueKey(_currentPath ?? 'roots'),
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+        shrinkWrap: true,
+        padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
         itemCount: _entries.length,
         itemBuilder: (context, index) {
           final entry = _entries[index];
-          return _StorageEntryTile(entry: entry, onTap: () => _open(entry));
+          return _StorageEntryTile(
+            entry: entry,
+            onTap: () => _open(entry),
+            // 电视遥控：打开选择器后首焦点落在第一项，方向键可达列表。
+            autofocus: index == 0,
+          );
         },
       ),
     );
@@ -209,41 +314,49 @@ class _StorageFolderPickerSheetState extends State<StorageFolderPickerSheet> {
 }
 
 class _StorageEntryTile extends StatelessWidget {
-  const _StorageEntryTile({required this.entry, required this.onTap});
+  const _StorageEntryTile({
+    required this.entry,
+    required this.onTap,
+    this.autofocus = false,
+  });
 
   final StorageBrowserEntry entry;
   final VoidCallback onTap;
+  final bool autofocus;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final subtitle = entry.isRoot ? _rootSubtitle(entry) : entry.path;
+    final card = prism.Card(
+      radius: appRectRadius,
+      onPressed: entry.canRead ? onTap : null,
+      child: prism.ListRow(
+        leading: Icon(
+          entry.isRoot
+              ? Icons.storage_rounded
+              : entry.isDirectory
+              ? Icons.folder_rounded
+              : Icons.javascript_rounded,
+          color: entry.canRead ? scheme.primary : scheme.outline,
+        ),
+        title: Text(entry.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+        subtitle: Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis),
+        trailing: Icon(
+          entry.isDirectory
+              ? Icons.chevron_right_rounded
+              : Icons.file_open_outlined,
+        ),
+      ),
+    );
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
-      child: prism.Card(
-        radius: 18,
+      child: TvButtonFocus(
         onPressed: entry.canRead ? onTap : null,
-        child: prism.ListRow(
-          leading: Icon(
-            entry.isRoot
-                ? Icons.storage_rounded
-                : entry.isDirectory
-                ? Icons.folder_rounded
-                : Icons.javascript_rounded,
-            color: entry.canRead ? scheme.primary : scheme.outline,
-          ),
-          title: Text(entry.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-          subtitle: Text(
-            subtitle,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-          trailing: Icon(
-            entry.isDirectory
-                ? Icons.chevron_right_rounded
-                : Icons.file_open_outlined,
-          ),
-        ),
+        autofocus: autofocus,
+        debugLabel: autofocus ? 'storage-picker-first-entry' : null,
+        borderRadius: BorderRadius.circular(appRectRadius),
+        child: card,
       ),
     );
   }

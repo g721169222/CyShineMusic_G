@@ -5,7 +5,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:cy_shine_music/core/storage/settings_store.dart';
 import 'package:cy_shine_music/theme/app_theme.dart';
-import 'package:cy_shine_music/theme/liquid_glass_mode.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -67,80 +66,6 @@ void main() {
       );
       expect(container.read(settingsProvider).lyricFontWeight, 200);
       expect(container.read(settingsProvider).lyricFontSize, 28);
-    },
-  );
-
-  test('glass mode persists and old theme data does not override it', () async {
-    SharedPreferences.setMockInitialValues({
-      'custom_theme': '{"enabled":true}',
-    });
-    final prefs = await SharedPreferences.getInstance();
-    final container = ProviderContainer(
-      overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
-    );
-    addTearDown(container.dispose);
-    expect(
-      container.read(settingsProvider).liquidGlassMode,
-      LiquidGlassMode.standard,
-    );
-    await container
-        .read(settingsProvider.notifier)
-        .setLiquidGlassMode(LiquidGlassMode.ultra);
-    final restored = ProviderContainer(
-      overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
-    );
-    addTearDown(restored.dispose);
-    expect(
-      restored.read(settingsProvider).liquidGlassMode,
-      LiquidGlassMode.ultra,
-    );
-    expect(
-      restored.read(settingsProvider.notifier).exportAppearanceForSync(),
-      isNot(contains('customTheme')),
-    );
-  });
-
-  test(
-    'appearance sync preserves glass for old backups and rejects invalid modes atomically',
-    () async {
-      SharedPreferences.setMockInitialValues({});
-      final prefs = await SharedPreferences.getInstance();
-      final container = ProviderContainer(
-        overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
-      );
-      addTearDown(container.dispose);
-      final notifier = container.read(settingsProvider.notifier);
-      await notifier.setLiquidGlassMode(LiquidGlassMode.ultra);
-      final legacy = {
-        'themeMode': 'light',
-        'themeSeedArgb': Colors.blue.toARGB32(),
-        'useDynamicColor': false,
-        'customTheme': {'enabled': true},
-      };
-      await notifier.applyAppearanceFromSync(legacy);
-      expect(
-        container.read(settingsProvider).liquidGlassMode,
-        LiquidGlassMode.ultra,
-      );
-      await expectLater(
-        notifier.applyAppearanceFromSync({
-          ...legacy,
-          'liquidGlassMode': 'broken',
-        }),
-        throwsFormatException,
-      );
-      expect(
-        container.read(settingsProvider).liquidGlassMode,
-        LiquidGlassMode.ultra,
-      );
-      await notifier.applyAppearanceFromSync({
-        ...legacy,
-        'liquidGlassMode': 'none',
-      });
-      expect(
-        container.read(settingsProvider).liquidGlassMode,
-        LiquidGlassMode.none,
-      );
     },
   );
 

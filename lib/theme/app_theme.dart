@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../core/ui/app_corner.dart';
+
 import 'app_motion.dart';
 import 'color_style.dart';
 
@@ -31,7 +33,8 @@ class AppTheme {
   static ThemeData fromScheme(
     ColorScheme scheme, {
     AppColorStyle style = AppColorStyle.soft,
-  }) => _buildFromScheme(scheme, style: style);
+    double cornerRadius = kAppRectRadiusDefault,
+  }) => _buildFromScheme(scheme, style: style, cornerRadius: cornerRadius);
 
   /// 用给定风格展开种子色。设置页的风格预览也走这里，保证预览与实际一致。
   static ColorScheme schemeFor(
@@ -92,11 +95,14 @@ class AppTheme {
   static ThemeData _buildFromScheme(
     ColorScheme base, {
     AppColorStyle style = AppColorStyle.soft,
+    double cornerRadius = kAppRectRadiusDefault,
   }) {
     final scheme = surfaceSchemeFor(base, style);
+    final rect = normalizeAppRectRadius(cornerRadius);
     return ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
+      extensions: [AppCornerTheme(rect: rect)],
 
       // NavigationBar 会把 32dp 的指示胶囊和标签在这个高度里垂直居中，
       // 内容本身约 52dp；再往下压会被 loose 约束挤扁并溢出到背景之外。
@@ -121,8 +127,8 @@ class AppTheme {
         elevation: 0,
         color: scheme.appContainerLow,
         surfaceTintColor: Colors.transparent,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(Radius.circular(20)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(appRectRadius)),
         ),
       ),
       chipTheme: ChipThemeData(
@@ -137,30 +143,32 @@ class AppTheme {
       listTileTheme: ListTileThemeData(
         iconColor: scheme.onSurfaceVariant,
         textColor: scheme.onSurface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(appRectRadius),
+        ),
       ),
       inputDecorationTheme: InputDecorationThemeData(
         filled: true,
         fillColor: scheme.surfaceContainerHigh,
         hoverColor: scheme.onSurface.withValues(alpha: 0.04),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(appRectRadius),
           borderSide: BorderSide(color: scheme.outlineVariant),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(appRectRadius),
           borderSide: BorderSide(color: scheme.outlineVariant),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(appRectRadius),
           borderSide: BorderSide(color: scheme.primary, width: 1.6),
         ),
         errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(appRectRadius),
           borderSide: BorderSide(color: scheme.error),
         ),
         focusedErrorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(appRectRadius),
           borderSide: BorderSide(color: scheme.error, width: 1.6),
         ),
         labelStyle: TextStyle(color: scheme.onSurfaceVariant),
@@ -172,21 +180,25 @@ class AppTheme {
         backgroundColor: scheme.appContainerHigh,
         contentTextStyle: TextStyle(color: scheme.onSurface),
         actionTextColor: scheme.primary,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(appRectRadius),
+        ),
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: scheme.surfaceContainerLow,
         surfaceTintColor: Colors.transparent,
         showDragHandle: true,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(appRectRadius),
+          ),
         ),
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: scheme.appContainerHigh,
         surfaceTintColor: Colors.transparent,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(Radius.circular(28)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(appRectRadius)),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
@@ -212,7 +224,7 @@ class AppTheme {
         style: ButtonStyle(
           shape: WidgetStatePropertyAll(
             RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(appRectRadius),
               side: BorderSide(color: scheme.outline),
             ),
           ),
@@ -224,7 +236,9 @@ class AppTheme {
         surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
         side: WidgetStatePropertyAll(BorderSide(color: scheme.outlineVariant)),
         shape: WidgetStatePropertyAll(
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+          RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(appRectRadius),
+          ),
         ),
         padding: const WidgetStatePropertyAll(
           EdgeInsets.symmetric(horizontal: 16),
@@ -234,7 +248,9 @@ class AppTheme {
         backgroundColor: scheme.appContainerHigh,
         surfaceTintColor: Colors.transparent,
         side: BorderSide(color: scheme.outlineVariant),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(appRectRadius),
+        ),
       ),
     );
   }

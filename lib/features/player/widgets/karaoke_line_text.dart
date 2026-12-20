@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart' show Ticker;
 
 import '../lyric_parser.dart';
+import 'lyric_motion.dart';
 
 const _dimAlpha = 0.3;
 const _clockCorrectionMs = 200.0;
@@ -75,7 +76,7 @@ class KaraokeLineTextState extends State<KaraokeLineText>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _reduceMotion = MediaQuery.disableAnimationsOf(context);
+    _reduceMotion = lyricMotionDisabled(context);
     if (_reduceMotion) _emphasis.value = widget.active ? 1 : 0;
   }
 
@@ -168,7 +169,7 @@ class KaraokeLineTextState extends State<KaraokeLineText>
     } else if ((_position.value < widget.line.startMs) !=
         (position < widget.line.startMs)) {
       // Inactive lines only distinguish upcoming/past for their lift. Sending
-      // every 40ms anchor through the notifier repainted all their blur layers.
+      // every 40ms anchor through the notifier repainted all their layers.
       _position.value = position;
     }
   }
@@ -460,8 +461,8 @@ class _LyricParagraph {
       )
       ..scale(pixelRatio);
     // Keep upcoming/past text on a fixed pixel grid too. Drawing the native
-    // paragraph directly under the stagger/blur transforms makes Impeller
-    // re-snap its glyphs during the subpixel tail, unlike the active atlas.
+    // paragraph directly under the stagger transform makes Impeller re-snap
+    // its glyphs during the subpixel tail, unlike the active atlas.
     text.paint(canvas, Offset.zero);
     final picture = recorder.endRecording();
     try {

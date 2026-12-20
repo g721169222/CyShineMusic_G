@@ -4,19 +4,24 @@ import 'dart:typed_data';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../../core/services/embedded_artwork_cache.dart';
 import '../../../core/ui/cover_image_source.dart';
 import '../../../theme/app_motion.dart';
+import '../../../theme/app_theme.dart';
 import '../../downloads/download_history_store.dart';
 import '../../downloads/download_progress.dart';
-import 'song_actions_menu.dart';
+import 'song_row_actions.dart';
+import '../../../core/ui/app_corner.dart';
+import '../../search/widgets/search_result_tile.dart';
 
-const double _songRowCoverSize = 52;
-const double _songRowMinHeight = 68;
-const double _songCoverRadius = 10;
+// 与歌单详情页的歌曲行（SearchResultTile：封面 44 / 行高 62）共用同一套尺寸，
+// 横竖屏列表的行距、封面和字号才统一。
+const double _songRowCoverSize = kSongRowCoverSize;
+const double _songRowMinHeight = kSongRowMinHeight;
 
 class SongRow extends ConsumerWidget {
   const SongRow({
@@ -34,6 +39,9 @@ class SongRow extends ConsumerWidget {
     required this.onDelete,
     this.onDownload,
     this.playlistMode = false,
+    this.onlineMode = false,
+    this.reverseActions = false,
+    this.playFocusNode,
   });
 
   final DownloadHistoryEntry entry;
@@ -49,6 +57,13 @@ class SongRow extends ConsumerWidget {
   final VoidCallback onDelete;
   final VoidCallback? onDownload;
   final bool playlistMode;
+  final bool onlineMode;
+
+  /// 横屏两列的右列：行尾按钮顺序与单列相反。
+  final bool reverseActions;
+
+  /// 可选：行尾「播放」圆形按钮的焦点节点。
+  final FocusNode? playFocusNode;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -93,13 +108,15 @@ class SongRow extends ConsumerWidget {
           selected: batchMode && selected,
           hint: batchMode ? '轻触选择歌曲' : '轻触播放',
           child: InkWell(
+            // 整行不参与遥控焦点，行内只有圆形操作按钮可聚焦。
+            canRequestFocus: false,
             onTap: batchMode ? onToggleSelected : onPlay,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(4, 8, 2, 8),
+              padding: const EdgeInsets.fromLTRB(4, 2, 2, 2),
               child: Row(
                 children: [
                   _SongCover(entry: entry, artworkVersion: artworkVersion),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -122,7 +139,7 @@ class SongRow extends ConsumerWidget {
                                 style: TextStyle(
                                   color: titleColor,
                                   fontSize: 14,
-                                  fontWeight: FontWeight.w500,
+                                  fontWeight: FontWeight.w600,
                                   height: 1.1,
                                   letterSpacing: 0,
                                 ),
@@ -187,21 +204,23 @@ class SongRow extends ConsumerWidget {
                                 ),
                               ),
                             )
-                          : playlistMode
-                          ? SongActionsMenu.playlist(
-                              key: ValueKey('song-menu-${entry.id}'),
-                              onRemove: onDelete,
-                              onAddNext: onAddNext,
+                          : onlineMode
+                          ? SongRowActionButtons.online(
+                              key: ValueKey('song-actions-${entry.id}'),
+                              onPlay: onPlay,
                               onDownload: onDownload,
-                              downloadTask: task,
-                              downloaded:
-                                  entry.savedPath?.trim().isNotEmpty == true,
-                            )
-                          : SongActionsMenu.local(
-                              key: ValueKey('song-menu-${entry.id}'),
-                              onDelete: onDelete,
                               onAddToPlaylist: onAddToPlaylist,
+                              downloadTask: task,
+                              reverse: reverseActions,
+                              playFocusNode: playFocusNode,
+                            )
+                          : SongRowActionButtons.local(
+                              key: ValueKey('song-actions-${entry.id}'),
+                              onPlay: onPlay,
                               onAddNext: onAddNext,
+                              onAddToPlaylist: onAddToPlaylist,
+                              reverse: reverseActions,
+                              playFocusNode: playFocusNode,
                             ),
                     ),
                   ),
@@ -304,7 +323,7 @@ class _PlayingEqualizerState extends State<_PlayingEqualizer>
                     height: height,
                     decoration: BoxDecoration(
                       color: color,
-                      borderRadius: BorderRadius.circular(999),
+                      borderRadius: BorderRadius.circular(kPillCornerRadius),
                     ),
                   ),
               ],
@@ -389,30 +408,31 @@ class _SongCoverState extends State<_SongCover> {
       width: _songRowCoverSize,
       height: _songRowCoverSize,
       decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(_songCoverRadius),
+        color: scheme.appContainerHighest,
+        shape: BoxShape.circle,
         border: Border.all(
           color: scheme.outlineVariant.withValues(alpha: 0.24),
         ),
       ),
       child: Icon(
-        Icons.album_rounded,
+        Icons.music_note_rounded,
         color: scheme.onSurfaceVariant,
-        size: 22,
+        size: 19,
       ),
     );
     final url = CoverImageSource.normalizeUrl(widget.entry.picUrl, size: 300);
     final artworkBytes = _artworkBytes;
+    final radius = BorderRadius.circular(_songRowCoverSize / 2);
     if (artworkBytes != null && artworkBytes.isNotEmpty) {
       return ClipRRect(
-        borderRadius: BorderRadius.circular(_songCoverRadius),
+        borderRadius: radius,
         child: Image.memory(
           artworkBytes,
           width: _songRowCoverSize,
           height: _songRowCoverSize,
           fit: BoxFit.cover,
-          cacheWidth: 156,
-          cacheHeight: 156,
+          cacheWidth: 132,
+          cacheHeight: 132,
           filterQuality: FilterQuality.medium,
           gaplessPlayback: true,
           errorBuilder: (_, _, _) => placeholder,
@@ -421,15 +441,15 @@ class _SongCoverState extends State<_SongCover> {
     }
     if (url == null || url.isEmpty) return placeholder;
     return ClipRRect(
-      borderRadius: BorderRadius.circular(_songCoverRadius),
+      borderRadius: radius,
       child: CachedNetworkImage(
         imageUrl: url,
         httpHeaders: CoverImageSource.headersFor(url),
         width: _songRowCoverSize,
         height: _songRowCoverSize,
         fit: BoxFit.cover,
-        memCacheWidth: 156,
-        memCacheHeight: 156,
+        memCacheWidth: 132,
+        memCacheHeight: 132,
         filterQuality: FilterQuality.medium,
         placeholder: (_, _) => placeholder,
         errorWidget: (_, _, _) => placeholder,
@@ -468,12 +488,13 @@ class _QualityBadge extends StatelessWidget {
             scheme.onSurfaceVariant,
           );
 
+    // 与平台徽标（SourceBadge）同一套药丸尺寸：最小 25×16、字号 8.75 / 600。
     return Container(
-      constraints: const BoxConstraints(minWidth: 27, minHeight: 16),
+      constraints: const BoxConstraints(minWidth: 25, minHeight: 16),
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
       decoration: BoxDecoration(
         color: backgroundColor,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(kPillCornerRadius),
       ),
       alignment: Alignment.center,
       child: Text(
@@ -485,7 +506,7 @@ class _QualityBadge extends StatelessWidget {
           fontSize: 8.75,
           fontWeight: FontWeight.w600,
           height: 1,
-          letterSpacing: 0.08,
+          letterSpacing: 0,
         ),
       ),
     );

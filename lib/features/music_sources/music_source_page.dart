@@ -1,4 +1,4 @@
-import '../settings/widgets/settings_sheet.dart';
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -6,88 +6,144 @@ import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/music_sources/music_source_controller.dart';
 import '../../core/music_sources/music_source_models.dart';
 import '../../core/music_sources/music_source_metadata_parser.dart';
+import '../../core/music_sources/music_source_updates.dart';
 import '../../core/services/permission_service.dart';
 import '../../core/services/storage_browser_service.dart';
 import '../../core/storage/settings_store.dart';
 import '../../core/ui/app_toast.dart';
+import '../../core/ui/content_padding.dart';
 import '../../core/ui/car_display_layout.dart';
+import '../../core/ui/discovery_focus.dart';
+import '../../core/ui/focusable_tap.dart';
 import '../shell/shell_bottom_area.dart';
-import '../shell/widgets/scrolling_page_header.dart';
 import '../shell/shell_toolbar_visibility.dart';
+import '../shell/widgets/scrolling_page_header.dart';
+import '../settings/widgets/settings_action.dart';
+import '../settings/widgets/settings_sheet.dart';
 import '../settings/widgets/storage_folder_picker_sheet.dart';
 import 'music_source_import_dialog.dart';
+import 'music_source_update_prompt.dart';
 import 'widgets/music_source_card.dart';
 
-class MusicSourcePage extends ConsumerStatefulWidget {
-  const MusicSourcePage({super.key});
+/// 二级设置页内嵌面板（设置页与独立音源管理页共用）。
+class MusicSourcePanel extends ConsumerStatefulWidget {
+  const MusicSourcePanel({
+    super.key,
+    this.claimThirdLevelFocus = true,
+    this.settingsGrid = false,
+    this.autofocusFilePicker = false,
+  });
+
+  /// 独立路由页进入时消费三级页首焦点；内嵌在设置二级页时关闭。
+  final bool claimThirdLevelFocus;
+
+  /// 设置二级页内嵌：把「音源内置文件选择器」开关格与三个导入格子并进同
+  /// 一个网格，返回格子排在最前。
+  final bool settingsGrid;
+
+  /// 设置二级页进入时首焦点落到「音源内置文件选择器」格子。
+  final bool autofocusFilePicker;
 
   @override
-  ConsumerState<MusicSourcePage> createState() => _MusicSourcePageState();
+  ConsumerState<MusicSourcePanel> createState() => _MusicSourcePanelState();
 }
 
-class _MusicSourcePageState extends ConsumerState<MusicSourcePage> {
+class _MusicSourcePanelState extends ConsumerState<MusicSourcePanel> {
   bool _importing = false;
   String? _checkingId;
+  var _wantsInitialFocus = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 从二级页确认进入三级「音源管理」：首焦点落到第一个导入按钮。
+    if (widget.claimThirdLevelFocus && settingsThirdPageFocusRequested) {
+      settingsThirdPageFocusRequested = false;
+      _wantsInitialFocus = true;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final sourceState = ref.watch(musicSourceControllerProvider);
-    return CustomScrollView(
-      key: const PageStorageKey('music-source-scroll'),
-      physics: const BouncingScrollPhysics(
-        parent: AlwaysScrollableScrollPhysics(),
+    final busy =
+        _importing ||
+        _checkingId != null ||
+        sourceState.valueOrNull?.activatingId != null;
+    // 本地导入 / 扫码导入 / URL 导入改为与一级设置页同款的格子。
+    final importTiles = <Widget>[
+      SettingsTile(
+        key: const ValueKey('music-source-import-file'),
+        debugLabel: 'music-source-import-file',
+        autofocus: _wantsInitialFocus,
+        icon: Icons.file_open_rounded,
+        title: '本地导入',
+        onTap: busy ? null : _importFile,
       ),
-      slivers: [
-        const SliverToBoxAdapter(child: ScrollHeaderSpacer()),
-        SliverPadding(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            0,
-            16,
-            ShellBottomArea.contentPadding(context, 126),
-          ),
-          sliver: SliverToBoxAdapter(
-            child: Center(
-              child: ConstrainedBox(
-                constraints: CarDisplayLayout.contentConstraints(
-                  context,
-                  maxWidth: 640,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _ImportToolbar(
-                      busy:
-                          _importing ||
-                          _checkingId != null ||
-                          sourceState.valueOrNull?.activatingId != null,
-                      onFile: _importFile,
-                      onUrl: _importUrl,
-                    ),
-                    const SizedBox(height: 22),
-                    sourceState.when(
-                      loading: () => const Center(
-                        child: Padding(
-                          padding: EdgeInsets.all(40),
-                          child: CircularProgressIndicator(),
-                        ),
-                      ),
-                      error: (error, _) => _MessagePanel(
-                        icon: Icons.error_outline_rounded,
-                        message: '读取音源失败：$error',
-                      ),
-                      data: (value) => _buildSources(value),
-                    ),
-                  ],
-                ),
+      SettingsTile(
+        key: const ValueKey('music-source-import-scan'),
+        debugLabel: 'music-source-import-scan',
+        relayKey: 'music-source-import-scan',
+        icon: Icons.qr_code_2_rounded,
+        title: '扫码导入',
+        onTap: busy
+            ? null
+            : () {
+                settingsThirdPageFocusRequested = true;
+                unawaited(context.push<void>('/settings/lan-import'));
+              },
+      ),
+      SettingsTile(
+        key: const ValueKey('music-source-import-url'),
+        debugLabel: 'music-source-import-url',
+        icon: Icons.link_rounded,
+        title: 'URL 导入',
+        onTap: busy ? null : _importUrl,
+      ),
+    ];
+    final settings = ref.watch(settingsProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.settingsGrid)
+          SettingsCard(
+            back: true,
+            children: [
+              SettingsSwitchAction(
+                key: const ValueKey('source-file-picker-setting'),
+                autofocus: widget.autofocusFilePicker,
+                debugLabel: 'settings-second-first-row',
+                icon: Icons.snippet_folder_outlined,
+                title: '音源内置文件选择器',
+                value: settings.useBuiltInSourceFilePicker,
+                onChanged: (value) => ref
+                    .read(settingsProvider.notifier)
+                    .setUseBuiltInSourceFilePicker(value),
               ),
-            ),
+              ...importTiles,
+            ],
+          )
+        else
+          SettingsGroup(back: true, children: importTiles),
+        const SizedBox(height: 10),
+        sourceState.when(
+          // 电视/测试环境：静态占位，避免循环动画让
+          // pumpAndSettle（以及电视动画调度）永不结束。
+          loading: () => const Padding(
+            padding: EdgeInsets.all(40),
+            child: Center(child: Text('正在读取音源…')),
           ),
+          error: (error, _) => _MessagePanel(
+            icon: Icons.error_outline_rounded,
+            message: '读取音源失败：$error',
+          ),
+          data: (value) => _buildSources(value),
         ),
       ],
     );
@@ -103,25 +159,6 @@ class _MusicSourcePageState extends ConsumerState<MusicSourcePage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Text(
-              '已导入音源',
-              style: Theme.of(
-                context,
-              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-            ),
-            const Spacer(),
-            Text(
-              '已启用 ${value.enabledIds.length}/$kMaxEnabledMusicSourceCount',
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                fontSize: 13,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
         for (var index = 0; index < value.records.length; index++) ...[
           MusicSourceCard(
             record: value.records[index],
@@ -146,7 +183,6 @@ class _MusicSourcePageState extends ConsumerState<MusicSourcePage> {
     if (_importing) return;
     setState(() => _importing = true);
     try {
-      if (!await confirmThirdPartySourceRisk(context) || !mounted) return;
       final settings = ref.read(settingsProvider);
       final browser = ref.read(storageBrowserServiceProvider);
       if (settings.useBuiltInSourceFilePicker && browser.isSupported) {
@@ -154,7 +190,7 @@ class _MusicSourcePageState extends ConsumerState<MusicSourcePage> {
           if (!mounted) return;
           showAppToast(
             context,
-            '无法打开内置目录，请在「设置→权限、下载与目录」中授予存储权限',
+            '无法打开内置目录，请在「设置→权限与下载」中授予存储权限',
             type: AppToastType.warning,
           );
           return;
@@ -219,7 +255,6 @@ class _MusicSourcePageState extends ConsumerState<MusicSourcePage> {
   Future<void> _importUrl() async {
     final url = await showMusicSourceUrlDialog(context);
     if (url == null || !mounted) return;
-    if (!await confirmThirdPartySourceRisk(context)) return;
     setState(() => _importing = true);
     try {
       final response = await ref
@@ -288,12 +323,31 @@ class _MusicSourcePageState extends ConsumerState<MusicSourcePage> {
       duration: const Duration(seconds: 20),
     );
     try {
+      // 更新只在设置里手动触发：检查到新版本后直接弹出更新窗口。
       final available = await ref
           .read(musicSourceControllerProvider.notifier)
-          .checkForUpdate(record.id, showAgain: true);
+          .checkForUpdate(record.id);
       dismissAppToast(progress, showRemoveAnimation: false);
-      if (mounted && !available) {
+      if (!mounted) return;
+      if (!available) {
         showAppToast(context, '未发现可用更新');
+        return;
+      }
+      final updates = ref.read(musicSourceUpdatesProvider.notifier);
+      final notice = updates.latestFor(record);
+      if (notice == null) return;
+      final updated = await showMusicSourceUpdateDialog(
+        context,
+        record: record,
+        notice: notice,
+      );
+      updates.dismiss(notice);
+      if (mounted && updated != null) {
+        showAppToast(
+          context,
+          updated ? '已更新 ${record.name}' : '脚本内容无变化，已保留当前版本',
+          type: AppToastType.success,
+        );
       }
     } catch (error) {
       dismissAppToast(progress, showRemoveAnimation: false);
@@ -310,13 +364,22 @@ class _MusicSourcePageState extends ConsumerState<MusicSourcePage> {
         title: const Text('删除音源'),
         content: Text('确定删除「${record.name}」吗？'),
         actions: [
-          TextButton(
+          TvButtonFocus(
+            autofocus: true,
+            debugLabel: 'music-source-delete-cancel',
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('取消'),
+            child: TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('取消'),
+            ),
           ),
-          FilledButton(
+          TvButtonFocus(
+            debugLabel: 'music-source-delete-confirm',
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('删除'),
+            child: FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('删除'),
+            ),
           ),
         ],
       ),
@@ -328,47 +391,6 @@ class _MusicSourcePageState extends ConsumerState<MusicSourcePage> {
   void _showError(Object error) {
     if (!mounted) return;
     showAppToast(context, '音源操作失败：$error', type: AppToastType.error);
-  }
-}
-
-class _ImportToolbar extends StatelessWidget {
-  const _ImportToolbar({
-    required this.busy,
-    required this.onFile,
-    required this.onUrl,
-  });
-
-  final bool busy;
-  final VoidCallback onFile;
-  final VoidCallback onUrl;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: SizedBox(
-            height: 48,
-            child: FilledButton.icon(
-              onPressed: busy ? null : onFile,
-              icon: const Icon(Icons.file_open_rounded, size: 20),
-              label: const Text('本地导入'),
-            ),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: SizedBox(
-            height: 48,
-            child: OutlinedButton.icon(
-              onPressed: busy ? null : onUrl,
-              icon: const Icon(Icons.link_rounded, size: 20),
-              label: const Text('URL 导入'),
-            ),
-          ),
-        ),
-      ],
-    );
   }
 }
 
@@ -392,4 +414,42 @@ class _MessagePanel extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 独立音源管理路由页（保留）。
+class MusicSourcePage extends ConsumerWidget {
+  const MusicSourcePage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => CustomScrollView(
+    key: const PageStorageKey('music-source-scroll'),
+    physics: const BouncingScrollPhysics(
+      parent: AlwaysScrollableScrollPhysics(),
+    ),
+    slivers: [
+      const SliverToBoxAdapter(child: ScrollHeaderSpacer()),
+      SliverPadding(
+        padding: EdgeInsets.fromLTRB(
+          contentLeftPadding(context, portrait: 16),
+          0,
+          contentSidePadding(context, portrait: 16),
+          ShellBottomArea.contentPadding(context, 126),
+        ),
+        sliver: SliverToBoxAdapter(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: CarDisplayLayout.contentConstraints(
+                context,
+                maxWidth: 640,
+              ),
+              child: const Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [MusicSourcePanel()],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
 }

@@ -2,34 +2,46 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/storage/settings_store.dart';
+import '../../../core/ui/discovery_focus.dart';
+import '../../../core/ui/focusable_tap.dart';
 import '../../shell/player_pull_scope.dart';
 import '../../shell/player_transition.dart';
 import '../player_controller.dart';
-import 'immersive_album_art.dart';
 import 'mini_lyrics_panel.dart';
-import 'player_layout.dart';
 import 'player_palette.dart';
 import 'player_cover_actions_sheet.dart';
 import 'spinning_cover_art.dart';
-import 'track_change_switcher.dart';
+import '../../../core/ui/app_corner.dart';
 
-const double _compactAlbumContentLift = 36;
 const double _miniLyricsBottomInset = 20;
 
 class AlbumPage extends ConsumerWidget {
   const AlbumPage({
     super.key,
     this.wide = false,
-    this.immersive = false,
     this.onOpenLyrics,
+    this.wideBandTop,
+    this.wideBandBottom,
+    this.wideBandEnlarge = true,
   });
 
   final bool wide;
-  final bool immersive;
   final VoidCallback? onOpenLyrics;
+
+  /// 横屏（平板/电视）：专辑图垂直居中区间的上边界（歌名歌手文字块下边界），
+  /// 相对本组件顶部的偏移，可为负。
+  final double? wideBandTop;
+
+  /// 横屏（平板/电视）：专辑图垂直居中区间的下边界（进度条轨道上边界），
+  /// 相对本组件底部的偏移，正数向下。
+  final double? wideBandBottom;
+
+  /// 平板横屏：居中后再放大 1.2 倍；电视只居中、不放大。
+  final bool wideBandEnlarge;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -41,142 +53,181 @@ class AlbumPage extends ConsumerWidget {
         ),
       ),
     );
-    final miniLyricsEnabled = ref.watch(
-      settingsProvider.select((settings) => settings.showMiniLyrics),
-    );
-    final square = ref.watch(
-      settingsProvider.select((settings) => settings.squareAlbumCoverEnabled),
-    );
     final track = player.track;
-    // Reserve the mini-lyric space before loading finishes. Otherwise its
-    // arrival moves the real cover 36dp away from the captured flight endpoint.
-    final reserveMiniLyrics =
-        !wide && onOpenLyrics != null && miniLyricsEnabled;
+    // 尽早预留迷你歌词区（歌词还没加载完也占位），避免歌词到达时专辑图位移。
+    // 迷你歌词默认常开（已从设置项移出）。
+    final reserveMiniLyrics = !wide && onOpenLyrics != null;
     final showMiniLyrics = reserveMiniLyrics && player.miniLyricsReady;
+    // 竖屏专辑图下方固定让出迷你歌词区（宽度与专辑图一致，三行高度随字号变化），
+    // 专辑图因此整体上移，中心点落在留白上方的可视区中央。
+    // 区域高度按「3 行 × 最大档字号 × 各占 2 行」固定，换字号只改变字体，
+    // 专辑图位置不动。
+    final miniLyricsRegion = reserveMiniLyrics ? miniLyricsRegionHeight() : 0.0;
+    final reservedBottom = reserveMiniLyrics
+        ? miniLyricsRegion + _miniLyricsBottomInset * 2
+        : 0.0;
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final coverScale = square ? 1.12 : 1.0;
-        final maxCoverSize = (wide ? 400.0 : 360.0) * coverScale;
-        final coverSize = math.min(
-          maxCoverSize,
-          math.min(
-                constraints.maxWidth * (wide ? 0.88 : 0.86),
-                constraints.maxHeight * (wide ? 0.68 : 0.62),
-              ) *
-              coverScale,
+        // 圆角正方形边长与圆形直径保持一致，切换形状时中心点不动。
+        // 横屏大屏（电视/平板）：专辑图在歌名歌手与控制栏之间可占更大面积，
+        // 上限提高到 560，配合下方 0.87 的高度占比约为原来的 1.5 倍。
+        final maxCoverSize = wide ? 560.0 : 360.0;
+        final verticalPadding = wide ? 8.0 : 12.0;
+        // 专辑图必须完整落在可用高度内，不能被底部进度条/裁切边界截断。
+        final maxByHeight = math.max(
+          0.0,
+          constraints.maxHeight - verticalPadding * 2 - 2 - reservedBottom,
         );
-        final resolvedCoverSize = coverSize
-            .clamp(160.0, maxCoverSize)
-            .toDouble();
-        final metadataKey = track == null
-            ? 'album-metadata:loading'
-            : 'album-metadata:${track.id}:${track.album}';
-        final immersiveHeight = math.min(
-          constraints.maxWidth,
-          math.max(0.0, constraints.maxHeight - 132),
-        );
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            Center(
-              child: Transform.translate(
-                offset: Offset(
-                  0,
-                  immersive
-                      ? -24
-                      : reserveMiniLyrics
-                      ? -_compactAlbumContentLift
-                      : 0,
-                ),
-                child: SingleChildScrollView(
-                  physics: const BouncingScrollPhysics(),
-                  padding: EdgeInsets.symmetric(vertical: wide ? 8 : 12),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      SizedBox(
-                        width: immersive
-                            ? constraints.maxWidth
-                            : resolvedCoverSize,
-                        height: immersive ? immersiveHeight : resolvedCoverSize,
-                        // The tap recognizer coexists with the parent's vertical
-                        // pull recognizer, so dragging still dismisses the page.
-                        child: PlayerPullHandle(
-                          child: Semantics(
-                            button: track != null,
-                            label: '打开当前歌曲菜单',
-                            child: GestureDetector(
-                              key: const ValueKey('player-cover-menu-button'),
-                              behavior: HitTestBehavior.opaque,
-                              onTap: track == null
-                                  ? null
-                                  : () => unawaited(
-                                      showPlayerCoverActionsSheet(
-                                        context,
-                                        ref,
-                                        track: track,
-                                        wide: wide,
-                                      ),
-                                    ),
-                              child: immersive && track != null
-                                  ? ImmersiveAlbumCover(track: track)
-                                  : PlayerCoverAnchor(
-                                      expanded: true,
-                                      child: track == null
-                                          ? _LoadingAlbumArtwork(
-                                              size: resolvedCoverSize,
-                                            )
-                                          : SpinningCoverArt(
-                                              track: track,
-                                              size: resolvedCoverSize,
-                                              placeholder: ColoredBox(
-                                                color: Colors.white.withValues(
-                                                  alpha: 0.34,
-                                                ),
-                                                child: Center(
-                                                  child: Icon(
-                                                    Icons.album_rounded,
-                                                    size: 56,
-                                                    color: playerMuted(context),
-                                                  ),
-                                                ),
-                                              ),
-                                              boxShadow: [
-                                                BoxShadow(
-                                                  color: Colors.black
-                                                      .withValues(alpha: 0.16),
-                                                  blurRadius: 28,
-                                                  offset: const Offset(0, 18),
-                                                ),
-                                              ],
-                                            ),
-                                    ),
+        final double resolvedCoverSize;
+        if (wide) {
+          final rawCoverSize = math.min(
+            math.min(constraints.maxWidth * 0.84, constraints.maxHeight * 0.87),
+            maxByHeight,
+          );
+          final minCoverSize = math.min(160.0, maxByHeight);
+          resolvedCoverSize = rawCoverSize
+              .clamp(minCoverSize, math.max(minCoverSize, maxCoverSize))
+              .toDouble();
+        } else {
+          // 竖屏：边长只跟随宽度，屏幕变矮时只压缩专辑图上方空白，
+          // 不缩图、不挤压下方进度条/迷你歌词，避免控件变形移位。
+          // 迷你歌词区固定为 5 行最大字号，专辑图按剩余高度重新求边长。
+          final widthBased = math.min(
+            constraints.maxWidth * 0.86,
+            maxCoverSize,
+          );
+          resolvedCoverSize = math.min(
+            widthBased,
+            math.max(140.0, maxByHeight),
+          );
+        }
+
+        // 平板/电视横屏：专辑图大小由「歌手名下边界 ↔ 进度条上边界」之间
+        // 余出来的空间决定（高度占满余量、上下各留 6；宽度不超过列宽 84%），
+        // 并在该区间内垂直居中。
+        final bandTop = wide ? wideBandTop : null;
+        final bandBottom = wide ? wideBandBottom : null;
+        final hasWideBand = bandTop != null && bandBottom != null;
+        var coverSize = resolvedCoverSize;
+        double? coverTop;
+        if (hasWideBand) {
+          final top = bandTop;
+          final bottom = constraints.maxHeight + bandBottom;
+          final usableHeight = math.max(0.0, (bottom - top) - 12);
+          final widthLimit = constraints.maxWidth * 0.84;
+          coverSize = math.min(usableHeight, widthLimit);
+          coverTop = (top + bottom) / 2 - coverSize / 2;
+        }
+
+        Widget buildCover(double size) {
+          final artwork = PlayerPullHandle(
+            child: Semantics(
+              label: '专辑封面',
+              child: PlayerCoverAnchor(
+                expanded: true,
+                child: track == null
+                    ? _LoadingAlbumArtwork(size: size)
+                    : SpinningCoverArt(
+                        track: track,
+                        size: size,
+                        placeholder: ColoredBox(
+                          color: Colors.white.withValues(alpha: 0.34),
+                          child: Center(
+                            child: Icon(
+                              Icons.album_rounded,
+                              size: 56,
+                              color: playerMuted(context),
                             ),
                           ),
                         ),
                       ),
-                      SizedBox(height: wide ? 18 : 22),
-                      TrackChangeSwitcher(
-                        transitionKey: metadataKey,
-                        incomingOffset: const Offset(0.12, 0),
-                        child: track == null
-                            ? const SizedBox(height: 24)
-                            : _AlbumMetadata(track: track),
+              ),
+            ),
+          );
+          // 横屏：专辑图不再是遥控器焦点（焦点只保留进度条与底部一行 7 键），
+          // 歌曲选项/设置改由底部控制行的设置键打开。
+          if (wide) {
+            return SizedBox(width: size, height: size, child: artwork);
+          }
+          return SizedBox(
+            width: size,
+            height: size,
+            // The tap recognizer coexists with the parent's vertical
+            // pull recognizer, so dragging still dismisses the page.
+            child: FocusableTap(
+              // 遥控器：竖屏专辑图可被方向键选中，确认键打开当前歌曲菜单。
+              borderRadius: BorderRadius.circular(appRectRadius),
+              onTap: track == null
+                  ? null
+                  : () => unawaited(
+                      showPlayerCoverActionsSheet(
+                        context,
+                        ref,
+                        track: track,
+                        wide: wide,
                       ),
-                    ],
+                    ),
+              debugLabel: playerAlbumCoverFocusKey,
+              relayKey: playerAlbumCoverFocusKey,
+              keyActions: {
+                LogicalKeyboardKey.arrowUp: () =>
+                    PlayerFocusRelay.focus(playerCoverActionsFocusKey),
+                LogicalKeyboardKey.arrowDown: () =>
+                    PlayerFocusRelay.focus(playerProgressFocusKey),
+                LogicalKeyboardKey.arrowLeft: () {},
+                LogicalKeyboardKey.arrowRight: () {},
+              },
+              child: artwork,
+            ),
+          );
+        }
+
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            if (hasWideBand)
+              Positioned(
+                left: 0,
+                right: 0,
+                top: coverTop!,
+                height: coverSize,
+                child: Center(child: buildCover(coverSize)),
+              )
+            else
+              // 竖屏：让出底部迷你歌词区后贴底对齐，屏幕变矮时只压缩
+              // 专辑图上方的空白。横屏：在标题与底部控制栏之间的剩余
+              // 槽位里垂直居中，避免大屏电视上专辑图整体沉在下方。
+              Padding(
+                padding: EdgeInsets.only(bottom: reservedBottom),
+                child: Align(
+                  alignment: wide ? Alignment.center : Alignment.bottomCenter,
+                  child: SingleChildScrollView(
+                    physics: const BouncingScrollPhysics(),
+                    padding: EdgeInsets.symmetric(vertical: wide ? 8 : 12),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [buildCover(resolvedCoverSize)],
+                    ),
                   ),
                 ),
               ),
-            ),
             if (showMiniLyrics)
+              // 区域高度固定（按最大字号预留），面板在其中上下居中，
+              // 于是高亮行首行永远落在区域的上下中分线上。
               Positioned(
-                left: immersive
-                    ? playerCompactOuterInset + playerContentInset
-                    : 0,
+                left: 0,
+                right: 0,
                 bottom: _miniLyricsBottomInset,
-                width: math.min(320, constraints.maxWidth * 0.78),
-                child: MiniLyricsPanel(onOpenLyrics: onOpenLyrics!),
+                height: miniLyricsRegion,
+                child: Center(
+                  child: SizedBox(
+                    // 显示区域与专辑图同宽。
+                    width: resolvedCoverSize,
+                    height: miniLyricsRegion,
+                    child: MiniLyricsPanel(onOpenLyrics: onOpenLyrics!),
+                  ),
+                ),
               ),
           ],
         );
@@ -201,43 +252,13 @@ class _LoadingAlbumArtwork extends ConsumerWidget {
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.22),
         shape: square ? BoxShape.rectangle : BoxShape.circle,
-        borderRadius: square
-            ? BorderRadius.circular(size * kSquareCoverRadiusFactor)
-            : null,
+        borderRadius: square ? BorderRadius.circular(appRectRadius) : null,
       ),
       alignment: Alignment.center,
       child: CircularProgressIndicator(
         color: playerInk(context),
         strokeWidth: 3,
       ),
-    );
-  }
-}
-
-class _AlbumMetadata extends StatelessWidget {
-  const _AlbumMetadata({required this.track});
-
-  final PlayerTrack track;
-
-  @override
-  Widget build(BuildContext context) {
-    final album = track.album.trim().isEmpty ? '未知专辑' : track.album.trim();
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          album,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            color: playerMuted(context).withValues(alpha: 0.78),
-            fontSize: 15,
-            fontWeight: FontWeight.w500,
-            height: 1.15,
-          ),
-        ),
-      ],
     );
   }
 }

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/models/enums.dart';
 import '../playlist_models.dart';
 import 'playlist_artwork.dart';
+import '../../../core/ui/app_corner.dart';
 
 /// Compact playlist info card shown above the track list, replacing the old
 /// full-width `PlaylistSummary` hero card.
@@ -24,7 +25,7 @@ class PlaylistDetailSummaryCard extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: scheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(appRectRadius),
         border: Border.all(
           color: scheme.outlineVariant.withValues(alpha: 0.22),
         ),
@@ -34,7 +35,7 @@ class PlaylistDetailSummaryCard extends StatelessWidget {
           PlaylistCover(
             playlist: playlist,
             size: 56,
-            radius: 14,
+            radius: appRectRadius,
             placeholder: Container(
               width: 56,
               height: 56,

@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/ui/focusable_tap.dart';
+
 import '../../../core/ui/car_display_layout.dart';
+import '../../../core/ui/app_corner.dart';
 
 /// 歌单详情页的主操作区：播放全部 + 收藏/取消收藏。
 ///
@@ -20,6 +23,7 @@ class PlaylistDetailActions extends StatelessWidget {
     this.favoriteLabel,
     this.playLabel = '播放全部',
     this.padding = const EdgeInsets.fromLTRB(16, 4, 16, 8),
+    this.playFocusNode,
   });
 
   final VoidCallback? onPlay;
@@ -36,49 +40,66 @@ class PlaylistDetailActions extends StatelessWidget {
   final String playLabel;
   final EdgeInsetsGeometry padding;
 
+  /// 遥控器：详情页进入时「播放全部」的默认落点。
+  final FocusNode? playFocusNode;
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final playButton = SizedBox(
-      height: 48,
-      child: FilledButton.icon(
-        key: const ValueKey('playlist-play-all'),
-        onPressed: loading ? null : onPlay,
-        style: loading
-            ? FilledButton.styleFrom(
-                disabledBackgroundColor: scheme.primary,
-                disabledForegroundColor: scheme.onPrimary,
-              )
-            : null,
-        icon: const Icon(Icons.play_arrow_rounded),
-        label: Text(playLabel),
+    final playButton = FocusableTap(
+      // 遥控器：确认键触发，边框高亮由 FocusableTap 绘制。
+      focusNode: playFocusNode,
+      borderRadius: BorderRadius.circular(appRectRadius),
+      onTap: loading ? null : onPlay,
+      child: SizedBox(
+        height: 48,
+        child: FilledButton.tonalIcon(
+          key: const ValueKey('playlist-play-all'),
+          focusNode: FocusNode(skipTraversal: true, canRequestFocus: false),
+          onPressed: loading ? null : onPlay,
+          style: loading
+              ? FilledButton.styleFrom(
+                  disabledBackgroundColor: scheme.secondaryContainer,
+                  disabledForegroundColor: scheme.onSecondaryContainer,
+                )
+              : null,
+          icon: const Icon(Icons.play_arrow_rounded),
+          label: Text(playLabel),
+        ),
       ),
     );
-    final favoriteButton = SizedBox(
-      height: 48,
-      child: FilledButton.tonalIcon(
-        key: const ValueKey('playlist-favorite'),
-        onPressed: loading ? null : onFavorite,
-        style: loading
-            ? FilledButton.styleFrom(
-                disabledBackgroundColor: scheme.secondaryContainer,
-                disabledForegroundColor: scheme.onSecondaryContainer,
-              )
-            : null,
-        icon: saving
-            ? const SizedBox.square(
-                dimension: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            : Icon(
-                saved ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-              ),
-        label: Text(
-          saving
-              ? removingFavorite
-                    ? '取消中'
-                    : '收藏中'
-              : favoriteLabel ?? (saved ? '已收藏' : '收藏歌单'),
+    final favoriteButton = FocusableTap(
+      borderRadius: BorderRadius.circular(appRectRadius),
+      onTap: loading ? null : onFavorite,
+      child: SizedBox(
+        height: 48,
+        child: FilledButton.tonalIcon(
+          key: const ValueKey('playlist-favorite'),
+          focusNode: FocusNode(skipTraversal: true, canRequestFocus: false),
+          onPressed: loading ? null : onFavorite,
+          style: loading
+              ? FilledButton.styleFrom(
+                  disabledBackgroundColor: scheme.secondaryContainer,
+                  disabledForegroundColor: scheme.onSecondaryContainer,
+                )
+              : null,
+          icon: saving
+              ? const SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Icon(
+                  saved
+                      ? Icons.favorite_rounded
+                      : Icons.favorite_border_rounded,
+                ),
+          label: Text(
+            saving
+                ? removingFavorite
+                      ? '取消中'
+                      : '收藏中'
+                : favoriteLabel ?? (saved ? '已收藏' : '收藏歌单'),
+          ),
         ),
       ),
     );

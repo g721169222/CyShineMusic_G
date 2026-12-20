@@ -37,9 +37,6 @@ class PlaylistBatchDownloadBar extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
         child: prism.GooSurface(
           color: scheme.surfaceContainer,
-          glass: prism.LiquidGlassScope.of(context)
-              ? prism.LiquidGlassStyle.pill(prism.Theme.of(context).colorScheme)
-              : null,
           child: prism.GooPane(
             child: SizedBox(
               height: 64,

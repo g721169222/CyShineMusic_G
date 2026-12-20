@@ -5,7 +5,6 @@ import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/models/playlist_summary.dart';
-import '../../../core/storage/settings_store.dart';
 import '../../../core/ui/container_transform.dart';
 import '../../../core/ui/widgets/spring_artwork_hero.dart';
 import '../../../core/ui/car_display_layout.dart';
@@ -16,6 +15,7 @@ import 'discovery_helpers.dart';
 import 'discovery_playlist_cover.dart';
 import 'discovery_prism_surface.dart';
 import 'playlist_preview_dialog.dart';
+import '../../../core/ui/app_corner.dart';
 
 /// 发现页瀑布流，按列懒加载：每列是一个 [SliverList]，并排放在
 /// [SliverCrossAxisGroup] 里，只构建视口附近的卡片。分页追加时不会重建、
@@ -79,9 +79,6 @@ class _SliverMasonryPlaylistGridState
 
   @override
   Widget build(BuildContext context) {
-    final carPadModeEnabled = ref.watch(
-      settingsProvider.select((settings) => settings.carPadModeEnabled),
-    );
     final carDisplay = CarDisplayLayout.enabledOf(context);
     return SliverLayoutBuilder(
       builder: (context, constraints) {
@@ -90,7 +87,7 @@ class _SliverMasonryPlaylistGridState
         final inset = (available - gridWidth) / 2;
         final columnCount = carDisplay
             ? (gridWidth / 240).floor().clamp(2, 6)
-            : carPadModeEnabled || gridWidth >= 700
+            : gridWidth >= 700
             ? 3
             : 2;
         final width = (gridWidth - _gap * (columnCount - 1)) / columnCount;
@@ -183,7 +180,7 @@ class _PlaylistDiscoveryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final path = discoveryPlaylistDetailPath(summary);
-    const radius = BorderRadius.all(Radius.circular(18));
+    final radius = BorderRadius.all(Radius.circular(appRectRadius));
     // 详情页从这张卡片的矩形展开（容器变换），封面 Hero 沿同一条曲线飞到
     // 头图；起点必须在 push 之前、卡片还在屏幕上时采集。
     ContainerTransformOrigin? captureOrigin() =>
@@ -198,13 +195,6 @@ class _PlaylistDiscoveryCard extends StatelessWidget {
       child: DiscoveryPrismSurface(
         key: ValueKey('discovery-card-${summary.key}'),
         borderRadius: radius,
-        shadows: [
-          BoxShadow(
-            color: scheme.shadow.withValues(alpha: 0.10),
-            blurRadius: 22,
-            offset: const Offset(0, 8),
-          ),
-        ],
         child: Material(
           color: Colors.transparent,
           clipBehavior: Clip.antiAlias,
@@ -234,8 +224,8 @@ class _PlaylistDiscoveryCard extends StatelessWidget {
                     ),
                     child: HeroArtworkShape(
                       // 封面贴着卡片顶部，只有上方两角跟随卡片圆角。
-                      borderRadius: const BorderRadius.vertical(
-                        top: Radius.circular(18),
+                      borderRadius: BorderRadius.vertical(
+                        top: Radius.circular(appRectRadius),
                       ),
                       child: DiscoveryPlaylistCover(
                         url: summary.coverUrl,

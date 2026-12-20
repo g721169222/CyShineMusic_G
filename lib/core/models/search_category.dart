@@ -1,7 +1,6 @@
 enum SearchCategory {
-  all('全部'),
-  artists('艺人'),
   songs('歌曲'),
+  artists('艺人'),
   playlists('歌单'),
   albums('专辑');
 

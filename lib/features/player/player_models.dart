@@ -68,10 +68,7 @@ class PlayerTrack {
   }) {
     final catalogueOptions = music.sortedQualities;
     final catalogueQualities = catalogueOptions.map((item) => item.type);
-    final qualities =
-        music.source == MusicSource.am && catalogueOptions.isNotEmpty
-        ? catalogueQualities
-        : availableQualities ?? catalogueQualities;
+    final qualities = availableQualities ?? catalogueQualities;
     final qualityOptions = _mergeQualityOptions(
       qualities,
       catalogueOptions,

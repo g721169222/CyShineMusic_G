@@ -3,11 +3,9 @@ import '../models/lyric_info.dart';
 import '../models/music_info.dart';
 import '../services/app_logger.dart';
 import 'internal/builders.dart';
-import 'catalog/qs_catalog.dart';
 import 'kg_sdk.dart';
 import 'kw_sdk.dart';
 import 'mg_sdk.dart';
-import 'qs_sdk.dart';
 import 'tx_sdk.dart';
 import 'wy_sdk.dart';
 
@@ -31,14 +29,8 @@ class MusicSdkAggregator {
         return TxSdk.search(keyword, page: page, limit: limit);
       case MusicSource.wy:
         return WySdk.search(keyword, page: page, limit: limit);
-      case MusicSource.qs:
-        return qishuiCatalog
-            .searchTracks(keyword, page: page, limit: limit)
-            .then((result) => result.list);
       case MusicSource.all:
         throw ArgumentError('use search() for source=all');
-      case MusicSource.am:
-        throw UnsupportedError('Apple Music 搜索需要 ikun 卡密');
     }
   }
 
@@ -54,12 +46,8 @@ class MusicSdkAggregator {
         return TxSdk.tip(keyword);
       case MusicSource.wy:
         return WySdk.tip(keyword);
-      case MusicSource.qs:
-        return qishuiCatalog.tip(keyword);
       case MusicSource.all:
         throw ArgumentError('use tip() for source=all');
-      case MusicSource.am:
-        return Future.value(const []);
     }
   }
 
@@ -87,17 +75,6 @@ class MusicSdkAggregator {
           page: page,
           source: MusicSource.all,
           allPage: page,
-        );
-      }
-      if (source == MusicSource.qs) {
-        final result = await qishuiCatalog.searchTracks(trimmed, page: page);
-        return SearchResult(
-          list: sortByKeyword(result.list, trimmed),
-          page: page,
-          source: source,
-          allPage: result.hasMore ? page + 1 : page,
-          total: result.list.length,
-          limit: qsSearchPageSize,
         );
       }
       final list = await _searchSingle(source, trimmed, page, limit);
@@ -184,9 +161,7 @@ class MusicSdkAggregator {
     Iterable<MusicSource>? sources, {
     Iterable<MusicSource>? sourceOrder,
   }) {
-    final requested = (sources ?? kDefaultEnabledSearchSources).where(
-      (source) => source != MusicSource.am,
-    );
+    final requested = sources ?? kDefaultEnabledSearchSources;
     final order = sourceOrder ?? kManageableSearchSources;
     final enabled = <MusicSource>[];
     for (final source in order) {
@@ -216,12 +191,8 @@ class MusicSdkAggregator {
         return TxSdk.getLyric(info);
       case MusicSource.wy:
         return WySdk.getLyric(info);
-      case MusicSource.qs:
-        return qishuiSdk.getLyric(info);
       case MusicSource.all:
         throw ArgumentError('lyric requires a concrete source');
-      case MusicSource.am:
-        throw UnsupportedError('Apple Music 歌词需要 ikun 卡密');
     }
   }
 
@@ -253,9 +224,6 @@ class MusicSdkAggregator {
           return await TxSdk.getPicUrl(info);
         case MusicSource.wy:
           return await WySdk.getPicUrl(info);
-        case MusicSource.qs:
-        case MusicSource.am:
-          return cached;
         case MusicSource.all:
           return null;
       }

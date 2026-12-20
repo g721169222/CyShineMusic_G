@@ -10,6 +10,7 @@ import '../../../core/ui/widgets/app_navigation_button.dart';
 import '../discovery_controller.dart';
 import 'discovery_helpers.dart';
 import 'discovery_playlist_cover.dart';
+import '../../../core/ui/app_corner.dart';
 
 class PlaylistPreviewDialog extends ConsumerWidget {
   const PlaylistPreviewDialog({super.key, required this.summary, this.origin});
@@ -49,7 +50,7 @@ class PlaylistPreviewDialog extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(kPillCornerRadius),
                     child: SizedBox.square(
                       dimension: 92,
                       child: DiscoveryPlaylistCover(url: coverUrl, size: 30),

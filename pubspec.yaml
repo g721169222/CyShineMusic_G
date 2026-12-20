@@ -1,7 +1,7 @@
 name: cy_shine_music
 description: "栖弦 - Android music client with custom source support."
 publish_to: 'none'
-version: 1.1.4+15
+version: 1.1.94+105
 
 environment:
   sdk: ^3.11.4
@@ -44,16 +44,13 @@ dependencies:
   audio_session: ^0.2.4
   bass_player:
     path: packages/bass_player
-  apple_music_stream:
-    path: packages/apple_music_stream
   music_source_runtime:
     path: packages/music_source_runtime
   music_home_widget:
     path: packages/music_home_widget
   toastification: ^3.2.0
   package_info_plus: ^9.0.1
-  pub_semver: ^2.2.0
-  url_launcher: ^6.3.2
+  qr_flutter: ^4.1.0
 
 dev_dependencies:
   flutter_test:
@@ -72,13 +69,11 @@ flutter:
   assets:
     - logo.png
     - logo_fg.png
-    - assets/app_icons/
     - assets/platform_icons/tx.png
     - assets/platform_icons/wy.png
     - assets/platform_icons/kg.png
     - assets/platform_icons/kw.png
     - assets/platform_icons/mg.png
-    - assets/platform_icons/qs.png
   shaders:
     - shaders/flowing_light.frag
 flutter_launcher_icons:

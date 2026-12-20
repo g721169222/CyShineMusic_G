@@ -12,7 +12,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
-import '../../core/models/enums.dart';
 import '../../core/services/app_logger.dart';
 import '../../core/services/log_category.dart';
 import 'media_item_copy.dart';
@@ -413,10 +412,7 @@ class PlayerAudioHandler extends BaseAudioHandler with SeekHandler {
       resolvedDuration = await _loadSourceBounded(
         sourceUri,
         formatHint: item.extras?['quality']?.toString(),
-        shortNetworkPrebuffer:
-            item.extras?['source'] == MusicSource.am.label &&
-            sourceUri.scheme == 'http' &&
-            sourceUri.host == InternetAddress.loopbackIPv4.address,
+        shortNetworkPrebuffer: false,
         loadGeneration: loadGeneration,
       );
     } catch (_) {

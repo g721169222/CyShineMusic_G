@@ -3,18 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../../theme/app_theme.dart';
-import '../../../theme/liquid_glass_mode.dart';
 
 /// Supplies Prism UI library alongside the app's Material music screens.
 class PrismEnvironment extends StatelessWidget {
-  const PrismEnvironment({
-    super.key,
-    required this.child,
-    this.mode = LiquidGlassMode.standard,
-  });
+  const PrismEnvironment({super.key, required this.child});
 
   final Widget child;
-  final LiquidGlassMode mode;
 
   @override
   Widget build(BuildContext context) {
@@ -63,16 +57,7 @@ class PrismEnvironment extends StatelessWidget {
           child: prism.ViewScope(
             size: size,
             isMobile: size.width < 600,
-            child: prism.LiquidGlassScope(
-              enabled: mode != LiquidGlassMode.none,
-              quality: mode == LiquidGlassMode.ultra
-                  ? prism.LiquidGlassQuality.ultra
-                  : prism.LiquidGlassQuality.standard,
-              child: prism.LiquidGlassHost(
-                enabled: mode != LiquidGlassMode.none,
-                child: child,
-              ),
-            ),
+            child: child,
           ),
         ),
       ),

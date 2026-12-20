@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../app_corner.dart';
+import '../focusable_tap.dart';
+
 class AppConfirmationButtons extends StatelessWidget {
   const AppConfirmationButtons({
     super.key,
@@ -17,11 +20,21 @@ class AppConfirmationButtons extends StatelessWidget {
     spacing: 12,
     children: [
       Expanded(
-        child: OutlinedButton(onPressed: onCancel, child: const Text('取消')),
+        // 遥控器：取消/确认都可被方向键选中，确认键触发。
+        child: TvButtonFocus(
+          onPressed: onCancel,
+          borderRadius: pillBorderRadius,
+          child: OutlinedButton(onPressed: onCancel, child: const Text('取消')),
+        ),
       ),
       Expanded(
         flex: 2,
-        child: FilledButton(onPressed: onConfirm, child: confirmChild),
+        child: TvButtonFocus(
+          onPressed: onConfirm,
+          autofocus: true,
+          borderRadius: pillBorderRadius,
+          child: FilledButton(onPressed: onConfirm, child: confirmChild),
+        ),
       ),
     ],
   );

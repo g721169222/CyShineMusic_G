@@ -14,7 +14,6 @@ class SeedPalette {
     0xFFFF8D28,
     0xFFFFCC00,
     0xFF34C759,
-    0xFF8E8E93,
   ];
 
   static const List<SeedColor> presets = [

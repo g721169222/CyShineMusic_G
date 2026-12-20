@@ -3,12 +3,11 @@ import 'package:flutter/material.dart';
 import '../../../core/ui/container_transform.dart';
 import '../../../core/ui/widgets/spring_artwork_hero.dart';
 import 'immersive_playlist_chrome.dart';
+import '../../../core/ui/app_corner.dart';
 
 /// Whether playlist and leaderboard details should use their split layout.
 ///
-/// The layout is an explicit car/Pad preference. Keeping the decision here
-/// prevents each detail page from independently reintroducing a width based
-/// automatic switch.
+/// 横屏（手机/平板/车机/电视统一）即使用宽屏分栏样式，竖屏走紧凑布局。
 bool playlistDetailUsesWideLayout(
   BuildContext context, {
   required bool carPadModeEnabled,
@@ -84,7 +83,7 @@ class PlaylistWideInfoPane extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const radius = BorderRadius.all(Radius.circular(20));
+    final radius = BorderRadius.all(Radius.circular(appRectRadius));
     final artwork = AspectRatio(
       aspectRatio: 1,
       child: PlaylistArtworkImage(

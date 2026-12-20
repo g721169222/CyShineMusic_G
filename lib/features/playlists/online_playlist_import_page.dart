@@ -7,6 +7,7 @@ import '../../core/models/enums.dart';
 import '../../core/models/music_info.dart';
 import '../../core/models/playlist_info.dart';
 import '../../core/ui/app_toast.dart';
+import '../../core/ui/content_padding.dart';
 import '../../core/ui/car_display_layout.dart';
 import '../shell/shell_bottom_area.dart';
 import '../shell/widgets/scrolling_page_header.dart';
@@ -18,6 +19,7 @@ import '../search/widgets/search_result_tile.dart';
 import 'playlist_cover_image.dart';
 import 'playlist_store.dart';
 import 'widgets/add_music_to_playlist.dart';
+import '../../core/ui/app_corner.dart';
 
 class _OnlinePlaylistDraft {
   const _OnlinePlaylistDraft({
@@ -79,7 +81,12 @@ class _OnlinePlaylistImportPageState
         slivers: [
           const SliverToBoxAdapter(child: ScrollHeaderSpacer()),
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 2, 16, 0),
+            padding: EdgeInsets.fromLTRB(
+              contentSidePadding(context, portrait: 16),
+              2,
+              contentSidePadding(context, portrait: 16),
+              0,
+            ),
             sliver: SliverToBoxAdapter(
               child: Center(
                 child: ConstrainedBox(
@@ -124,7 +131,12 @@ class _OnlinePlaylistImportPageState
             )
           else ...[
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              padding: EdgeInsets.fromLTRB(
+                contentSidePadding(context, portrait: 16),
+                12,
+                contentSidePadding(context, portrait: 16),
+                0,
+              ),
               sliver: SliverToBoxAdapter(
                 child: Center(
                   child: ConstrainedBox(
@@ -143,9 +155,9 @@ class _OnlinePlaylistImportPageState
             ),
             SliverPadding(
               padding: EdgeInsets.fromLTRB(
-                16,
+                contentSidePadding(context, portrait: 16),
                 12,
-                16,
+                contentSidePadding(context, portrait: 16),
                 ShellBottomArea.contentPadding(context, 120),
               ),
               sliver: SliverList.separated(
@@ -302,7 +314,7 @@ class _ImportForm extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: scheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(appRectRadius),
         border: Border.all(
           color: scheme.outlineVariant.withValues(alpha: 0.22),
         ),
@@ -357,15 +369,6 @@ class _ImportForm extends StatelessWidget {
                     icon: Icon(Icons.library_music_rounded, size: 18),
                     label: Text('咪咕'),
                   ),
-                  ButtonSegment(
-                    value: MusicSource.qs,
-                    icon: Image(
-                      image: AssetImage('assets/platform_icons/qs.png'),
-                      width: 18,
-                      height: 18,
-                    ),
-                    label: Text('汽水'),
-                  ),
                 ],
                 selected: {source},
                 showSelectedIcon: false,
@@ -394,9 +397,7 @@ class _ImportForm extends StatelessWidget {
             minLines: 1,
             decoration: InputDecoration(
               labelText: '歌单链接或 ID',
-              hintText: source == MusicSource.qs
-                  ? '粘贴汽水歌单分享文字、链接或 ID'
-                  : '粘贴歌单链接或完整分享文字',
+              hintText: '粘贴歌单链接或完整分享文字',
               prefixIcon: const Icon(Icons.link_rounded),
               suffixIcon: IconButton(
                 tooltip: '清空',
@@ -442,7 +443,7 @@ class _ParsedPlaylistHeader extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: scheme.primaryContainer.withValues(alpha: 0.66),
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(appRectRadius),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -528,7 +529,7 @@ class _OnlinePlaylistCover extends StatelessWidget {
     return PlaylistCoverImage(
       url: url,
       size: 76,
-      radius: 20,
+      radius: appRectRadius,
       placeholder: placeholder,
     );
   }

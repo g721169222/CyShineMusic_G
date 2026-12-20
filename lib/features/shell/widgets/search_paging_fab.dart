@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/storage/settings_store.dart';
 import '../../../theme/app_motion.dart';
 import '../../search/search_toolbar_state.dart';
-import '../shell_bottom_area.dart';
 import 'shell_fab_menu_action.dart';
 import 'toolbar_metrics.dart';
 
@@ -31,12 +29,6 @@ class _SearchPagingFabLayerState extends ConsumerState<SearchPagingFabLayer> {
 
   @override
   Widget build(BuildContext context) {
-    final bottomArea = ShellBottomArea.maybeOf(context);
-    if ((bottomArea?.nativeNavigation == true ||
-            bottomArea?.navigationMode == AppNavigationMode.floatingCapsule) &&
-        bottomArea!.extent == 0) {
-      return const SizedBox.shrink();
-    }
     final state = ref.watch(searchToolbarStateProvider);
     if (!state.visible) {
       if (_expanded) {
@@ -50,13 +42,7 @@ class _SearchPagingFabLayerState extends ConsumerState<SearchPagingFabLayer> {
     final wideLayout = toolbarUsesWideMetrics(MediaQuery.sizeOf(context));
     final fabPadding = EdgeInsets.only(
       right: wideLayout ? 104 : 18,
-      bottom: switch (bottomArea?.navigationMode) {
-        AppNavigationMode.native =>
-          bottomArea!.extent - MediaQuery.paddingOf(context).bottom + 24,
-        AppNavigationMode.floatingCapsule =>
-          bottomArea!.extent - MediaQuery.paddingOf(context).bottom + 16,
-        _ => 82,
-      },
+      bottom: 82,
     );
 
     return Stack(
@@ -153,7 +139,7 @@ class _SearchPagingFabMenu extends StatelessWidget {
         FloatingActionButton.extended(
           heroTag: 'search-paging-fab',
           tooltip: expanded ? '收起翻页菜单' : '展开翻页菜单',
-          elevation: 3,
+          elevation: 0,
           highlightElevation: 4,
           backgroundColor: scheme.primary,
           foregroundColor: scheme.onPrimary,

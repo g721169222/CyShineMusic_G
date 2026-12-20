@@ -97,7 +97,7 @@ void main() {
       contentOpacity().opacity,
       closeTo(containerTransformContentOpacity(t), 1e-9),
     );
-    expect(decoration().boxShadow, isNotNull);
+    expect(decoration().boxShadow, isNull);
     expect(
       decoration().color!.a,
       closeTo(containerTransformFillOpacity(t), 1e-9),

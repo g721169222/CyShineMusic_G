@@ -49,8 +49,6 @@ class MorphingMenuFrame {
   double get contentOpacity => ((reveal - 0.2) / 0.8).clamp(0.0, 1.0);
 
   double get sourceOpacity => (1 - reveal) * (1 - (size / 0.5).clamp(0.0, 1.0));
-
-  double get contentBlur => 18 * math.pow(1 - clarity, 3).toDouble();
 }
 
 /// Toolbar motion keeps its free springs. Weather's source-content branch uses

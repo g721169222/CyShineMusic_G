@@ -1,192 +1,99 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:prism_ui/prism_ui.dart' as prism;
-import 'package:prism_ui/icons/icons.dart';
-import 'package:prism_ui/prism_color_swatches.dart';
-import 'package:prism_ui/prism_palette.dart';
 
 import '../../../core/storage/settings_store.dart';
-import '../../../core/ui/widgets/app_confirmation_buttons.dart';
-import '../../../theme/color_style.dart';
-import '../../../theme/dynamic_color_status.dart';
 import '../../../theme/seed_palette.dart';
 import 'settings_menu.dart';
-import 'settings_sheet.dart';
+
+/// 预置主题色的显示名称；旧配置或同步来的其他颜色回退为十六进制。
+const Map<int, String> _kThemeColorLabels = {
+  0xFF007AFF: '蓝色',
+  0xFFCB30E0: '紫色',
+  0xFFFF2D55: '玫红',
+  0xFFFF383C: '红色',
+  0xFFFF8D28: '橙色',
+  0xFFFFCC00: '黄色',
+  0xFF34C759: '绿色',
+};
+
+const int _kLegacyGray = 0xFF8E8E93;
+
+String _themeColorLabel(int color) {
+  final known = _kThemeColorLabels[color];
+  if (known != null) return known;
+  final hex = (color & 0xFFFFFF).toRadixString(16).padLeft(6, '0');
+  return '#${hex.toUpperCase()}';
+}
 
 class ThemeColorSettings extends ConsumerWidget {
   const ThemeColorSettings({super.key});
 
-  Future<void> _edit(
-    BuildContext context,
-    WidgetRef ref, {
-    int? replacing,
-  }) async {
-    final initial = replacing == null
-        ? ref.read(settingsProvider).themeSeed
-        : Color(replacing);
-    ModalRoute<dynamic>? route;
-    final result = await showSettingsSheet<int>(
-      context: context,
-      showDragHandle: true,
-      heightFraction: 0.9,
-      maxHeight: 720,
-      detents: const [0.9],
-      builder: (context) {
-        route = ModalRoute.of(context);
-        return _ThemeColorEditor(initial: initial);
-      },
-    );
-    if (route != null) await route!.completed;
-    if (result == null || !context.mounted) return;
-    await ref
-        .read(settingsProvider.notifier)
-        .saveThemeColor(Color(result), replacing: replacing);
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
+    // 灰色是旧版自定义色彩留下的条目，已从预设中移除。
+    final palette =
+        (settings.themePalette.isEmpty
+                ? SeedPalette.defaultColors
+                : settings.themePalette)
+            .where((color) => color != _kLegacyGray)
+            .toList(growable: false);
+    final selected = settings.useDynamicColor
+        ? null
+        : settings.themeSeed.toARGB32();
+    // 兼容旧版本或同步配置里已经不在预设列表中的当前主题色，
+    // 保证下拉框仍能显示当前选择。
+    final colors =
+        selected != null &&
+            selected != _kLegacyGray &&
+            !palette.contains(selected)
+        ? <int>[selected, ...palette]
+        : palette;
     final notifier = ref.read(settingsProvider.notifier);
-    final dynamicColor = ref.watch(dynamicColorStatusProvider);
-    final currentStyle = switch (settings.colorStyle) {
-      AppColorStyle.faithful => AppColorStyle.tinted,
-      AppColorStyle.creative => AppColorStyle.vivid,
-      final style => style,
-    };
-    final isDefault =
-        !settings.useDynamicColor &&
-        settings.themeSeed == SeedPalette.defaultSeed &&
-        listEquals(settings.themePalette, SeedPalette.defaultColors) &&
-        currentStyle == AppColorStyle.vivid;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        prism.InfoHeader(
-          padding: const EdgeInsets.only(top: 24, bottom: 8),
-          info: const prism.Info(label: '主题色彩', glyph: AppGlyphs.palette),
-          actions: [
-            if (!isDefault)
-              prism.TonalButtonTheme(
-                size: prism.TonalButtonSize.section,
-                child: prism.ElasticPress(
-                  child: prism.IconButton(
-                    tooltip: '恢复默认颜色',
-                    onPressed: notifier.resetThemeColors,
-                    icon: const GlyphIcon(AppGlyphs.reset),
-                  ),
-                ),
-              ),
-          ],
+    final outline = Theme.of(context).colorScheme.outlineVariant;
+    return SettingsMenuAction(
+      key: const ValueKey('theme-color-menu'),
+      menuId: 'theme-color-menu',
+      applyImmediately: true,
+      icon: Icons.palette_outlined,
+      title: '主题色彩',
+      options: [
+        SettingsMenuOption(
+          id: 'dynamic',
+          label: '动态取色',
+          selected: settings.useDynamicColor,
+          onSelected: () => notifier.selectThemeColor(null),
         ),
-        Padding(
-          // The page already supplies Prism UI's 16dp section inset.
-          padding: const EdgeInsets.only(top: 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 8,
-            children: [
-              PrismColorSwatches(
-                colors: [null, ...settings.themePalette],
-                selected: settings.useDynamicColor
-                    ? null
-                    : settings.themeSeed.toARGB32(),
-                systemColor: dynamicColor.seed ?? settings.themeSeed,
-                onSelect: (color) => notifier.selectThemeColor(
-                  color == null ? null : Color(color),
-                ),
-                onEdit: (color) => _edit(context, ref, replacing: color),
-                onDelete: notifier.deleteThemeColor,
-                onAdd: () => _edit(context, ref),
-              ),
-              prism.generateGroup([
-                SettingsMenuAction(
-                  menuId: 'color-style-menu',
-                  applyImmediately: true,
-                  icon: Icons.palette_outlined,
-                  showIcon: false,
-                  showSubtitle: false,
-                  title: '配色风格',
-                  options: [
-                    for (final style in AppColorStyle.choices)
-                      SettingsMenuOption(
-                        id: style.code,
-                        label: style.label,
-                        selected: currentStyle == style,
-                        onSelected: () => notifier.setColorStyle(style),
-                      ),
-                  ],
-                ),
-              ]),
-            ],
+        for (final color in colors)
+          SettingsMenuOption(
+            id: color.toRadixString(16),
+            label: _themeColorLabel(color),
+            selected: selected == color,
+            trailing: _ColorDot(color: Color(color), borderColor: outline),
+            tightTrailing: true,
+            onSelected: () => notifier.selectThemeColor(Color(color)),
           ),
-        ),
       ],
     );
   }
 }
 
-class _ThemeColorEditor extends StatefulWidget {
-  const _ThemeColorEditor({required this.initial});
-  final Color initial;
+class _ColorDot extends StatelessWidget {
+  const _ColorDot({required this.color, required this.borderColor});
+
+  final Color color;
+  final Color borderColor;
 
   @override
-  State<_ThemeColorEditor> createState() => _ThemeColorEditorState();
-}
-
-class _ThemeColorEditorState extends State<_ThemeColorEditor> {
-  late final _color = ValueNotifier(widget.initial);
-
-  @override
-  void dispose() {
-    _color.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => SettingsSheetLayout(
-    title: '自定义颜色',
-    body: ListView(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-      children: [
-        ValueListenableBuilder(
-          valueListenable: _color,
-          builder: (_, color, _) => prism.Card(
-            inert: true,
-            shape: prism.AppShape.xl,
-            padding: const EdgeInsets.all(12),
-            child: Row(
-              spacing: 16,
-              children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: color,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                Expanded(
-                  child: HexColorField(
-                    color: color,
-                    onChanged: (value) => _color.value = value,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        Palette(controller: _color),
-      ],
+  Widget build(BuildContext context) => Container(
+    key: const ValueKey('theme-color-dot'),
+    width: 18,
+    height: 18,
+    decoration: BoxDecoration(
+      color: color,
+      shape: BoxShape.circle,
+      border: Border.all(color: borderColor, width: 1),
     ),
-    actions: [
-      AppConfirmationButtons(
-        onCancel: () => Navigator.of(context).pop(),
-        onConfirm: () => Navigator.of(context).pop(_color.value.toARGB32()),
-        confirmChild: const Text('应用'),
-      ),
-    ],
   );
 }

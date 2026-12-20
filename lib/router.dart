@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:heroine/heroine.dart';
 
 import 'features/debug/debug_log_page.dart';
+import 'features/discovery/featured_playlists_page.dart';
 import 'features/discovery/leaderboards_page.dart';
 import 'features/discovery/online_playlist_detail_page.dart';
 import 'features/downloads/download_history_page.dart';
@@ -12,6 +13,7 @@ import 'core/models/leaderboard_info.dart';
 import 'core/models/online_collection_kind.dart';
 import 'core/models/playlist_summary.dart';
 import 'core/ui/container_transform.dart';
+import 'core/ui/discovery_focus.dart';
 import 'core/ui/skippable_exit_transition.dart';
 import 'core/ui/widgets/settings_route_page.dart';
 import 'features/playlists/online_playlist_import_page.dart';
@@ -20,8 +22,8 @@ import 'features/playlists/playlist_management_page.dart';
 import 'features/search/search_page.dart';
 import 'features/settings/settings_page.dart';
 import 'features/settings/settings_section.dart';
-import 'features/settings/webdav_sync_page.dart';
 import 'features/music_sources/music_source_page.dart';
+import 'features/settings/lan_import_page.dart';
 import 'features/shell/app_shell.dart';
 import 'features/shell/player_pull_scope.dart';
 import 'features/shell/shell_navigation.dart';
@@ -43,8 +45,12 @@ GoRouter createAppRouter({
 }) {
   GoRouter.optionURLReflectsImperativeAPIs = true;
   final tabShellKey = GlobalKey<StatefulNavigationShellState>();
+  // 发现页/详情页/设置子页都 push 在分支 Navigator 里，
+  // 根 observer 收不到它们的 didPush/didPop，每个 Navigator 各挂一份
+  // （一个 observer 实例只能属于一个 Navigator）。
   return GoRouter(
     navigatorKey: navigatorKey,
+    observers: [FocusRestoringObserver()],
     initialLocation: initialLocation,
     routes: [
       ShellRoute(
@@ -72,7 +78,7 @@ GoRouter createAppRouter({
             branches: [
               StatefulShellBranch(
                 initialLocation: '/',
-                observers: [HeroineController()],
+                observers: [HeroineController(), FocusRestoringObserver()],
                 routes: [
                   GoRoute(
                     path: '/',
@@ -136,6 +142,27 @@ GoRouter createAppRouter({
                       ),
                     ),
                   GoRoute(
+                    path: '/discover/playlists/:source',
+                    pageBuilder: (context, state) {
+                      final source = MusicSource.tryFromCode(
+                        state.pathParameters['source'] ?? '',
+                      );
+                      return _fadeThroughPage(
+                        context,
+                        key: state.pageKey,
+                        extra: state.extra,
+                        child: _shellPageContent(
+                          state,
+                          child: FeaturedPlaylistsPage(
+                            source: source == null || source == MusicSource.all
+                                ? MusicSource.kw
+                                : source,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                  GoRoute(
                     path: '/discover/leaderboards/:source',
                     pageBuilder: (context, state) {
                       final source = MusicSource.tryFromCode(
@@ -197,17 +224,17 @@ GoRouter createAppRouter({
               ),
               StatefulShellBranch(
                 initialLocation: '/songs',
+                observers: [FocusRestoringObserver()],
                 routes: [
+                  // 下载历史已并入设置页：三级页 `/settings/download-history`。
+                  GoRoute(
+                    path: '/history',
+                    redirect: (_, _) => '/settings/download-history',
+                  ),
                   GoRoute(
                     path: '/downloads',
-                    pageBuilder: (context, state) => NoTransitionPage(
-                      child: _shellPageContent(
-                        state,
-                        child: const DownloadHistoryPage(),
-                      ),
-                    ),
+                    redirect: (_, _) => '/settings/download-history',
                   ),
-                  GoRoute(path: '/history', redirect: (_, _) => '/downloads'),
                   GoRoute(
                     path: '/songs',
                     pageBuilder: (context, state) => NoTransitionPage(
@@ -257,6 +284,7 @@ GoRouter createAppRouter({
               ),
               StatefulShellBranch(
                 initialLocation: '/settings',
+                observers: [FocusRestoringObserver()],
                 routes: [
                   GoRoute(
                     path: '/settings',
@@ -304,7 +332,7 @@ GoRouter createAppRouter({
                         ),
                       ),
                       GoRoute(
-                        path: 'webdav',
+                        path: 'lan-import',
                         pageBuilder: (context, state) => SettingsRoutePage(
                           key: state.pageKey,
                           origin: state.extra is SettingsContainerOrigin
@@ -312,7 +340,21 @@ GoRouter createAppRouter({
                               : null,
                           child: _shellPageContent(
                             state,
-                            child: const WebDavSyncPage(),
+                            child: const LanImportPage(),
+                          ),
+                        ),
+                      ),
+                      // 下载历史：设置在「权限与下载」下的三级页面。
+                      GoRoute(
+                        path: 'download-history',
+                        pageBuilder: (context, state) => SettingsRoutePage(
+                          key: state.pageKey,
+                          origin: state.extra is SettingsContainerOrigin
+                              ? state.extra as SettingsContainerOrigin
+                              : null,
+                          child: _shellPageContent(
+                            state,
+                            child: const DownloadHistoryPage(),
                           ),
                         ),
                       ),
@@ -352,6 +394,7 @@ GoRouter createAppRouter({
             path: '/player',
             // The player overlays all three retained tab navigators.
             pageBuilder: (context, state) => CustomTransitionPage<void>(
+              name: '/player',
               opaque: false,
               transitionDuration: Duration.zero,
               reverseTransitionDuration: Duration.zero,
@@ -377,6 +420,53 @@ Widget _shellPageContent(GoRouterState state, {required Widget child}) {
 /// Keeps branch navigators alive while giving bottom-tab changes Prism UI's
 /// restrained fade and scale handoff. Scroll positions, nested routes and
 /// editor state therefore survive a tab switch.
+/// 遥控器焦点记忆：push 当帧记住当时的焦点，pop 后一帧还回去。
+/// 从发现页点进榜单/歌单详情再返回，焦点回到进入前的那张卡。
+class FocusRestoringObserver extends NavigatorObserver {
+  final _remembered = <Route<dynamic>, FocusNode?>{};
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    // 播放页返回有专门的焦点规则（回到迷你播放器播放/暂停键），
+    // 不能按普通详情页恢复成进入播放页前的那个控件。
+    if (route.settings.name == '/player') return;
+    _remembered[route] = FocusManager.instance.primaryFocus;
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _restore(route);
+  }
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _remembered.remove(route);
+  }
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    if (oldRoute != null) _remembered.remove(oldRoute);
+    if (newRoute != null) {
+      _remembered[newRoute] = FocusManager.instance.primaryFocus;
+    }
+  }
+
+  void _restore(Route<dynamic> route) {
+    final node = _remembered.remove(route);
+    if (node == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // 节点可能随旧页面销毁；还挂载时用带确认的重试，跨过返回转场，
+      // 直到焦点真正稳定回到该节点（只试两帧在长转场页面会丢焦点）。
+      if (node.context == null) return;
+      requestFocusUntilFocused(
+        node,
+        maxTries: 60,
+        interval: const Duration(milliseconds: 100),
+      );
+    });
+  }
+}
+
 class _PrismBranchContainer extends StatelessWidget {
   const _PrismBranchContainer({
     required this.currentIndex,
@@ -389,29 +479,38 @@ class _PrismBranchContainer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final duration = reduceMotion ? Duration.zero : AppMotion.medium;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        for (var index = 0; index < children.length; index++)
-          AnimatedOpacity(
-            opacity: index == currentIndex ? 1 : 0,
-            duration: duration,
-            curve: AppMotion.emphasized,
-            child: AnimatedScale(
-              scale: index == currentIndex ? 1 : 0.985,
-              duration: duration,
-              curve: AppMotion.emphasized,
-              child: IgnorePointer(
-                ignoring: index != currentIndex,
-                child: TickerMode(
-                  enabled: index == currentIndex,
-                  child: children[index],
+    // 左右滑动切页期间由 TabSwipeArea 的整页位移负责过渡：这里必须瞬时
+    // 到位，否则被推入的页面是半透明的，回弹时来源页也还在淡入。
+    return ValueListenableBuilder<bool>(
+      valueListenable: tabSwipeMotionOverride,
+      builder: (context, swipeDriving, _) {
+        final duration = reduceMotion || swipeDriving
+            ? Duration.zero
+            : AppMotion.medium;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            for (var index = 0; index < children.length; index++)
+              AnimatedOpacity(
+                opacity: index == currentIndex ? 1 : 0,
+                duration: duration,
+                curve: AppMotion.emphasized,
+                child: AnimatedScale(
+                  scale: index == currentIndex ? 1 : 0.985,
+                  duration: duration,
+                  curve: AppMotion.emphasized,
+                  child: IgnorePointer(
+                    ignoring: index != currentIndex,
+                    child: TickerMode(
+                      enabled: index == currentIndex,
+                      child: children[index],
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
-      ],
+          ],
+        );
+      },
     );
   }
 }
@@ -520,10 +619,12 @@ String _playerReturnLocationFromExtra(Object? extra) {
 }
 
 String _playlistBackLocationFromUri(Uri uri) {
-  if (uri.path == '/playlists/import') return '/playlists';
+  // 歌单管理已改为列表页上的悬浮窗口，不再是独立路由页面；
+  // 从管理入口进入的详情/导入页返回时直接回列表页。
+  if (uri.path == '/playlists/import') return '/songs';
   if (uri.path.startsWith('/playlists/') &&
       uri.queryParameters['from'] == 'manage') {
-    return '/playlists';
+    return '/songs';
   }
   return '/songs';
 }

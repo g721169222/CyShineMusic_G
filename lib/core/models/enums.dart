@@ -4,9 +4,7 @@ enum MusicSource {
   kg('kg', '酷狗'),
   tx('tx', 'QQ'),
   wy('wy', '网易云'),
-  mg('mg', '咪咕'),
-  qs('qs', '汽水'),
-  am('am', 'Apple Music');
+  mg('mg', '咪咕');
 
   const MusicSource(this.code, this.label);
   final String code;
@@ -33,16 +31,12 @@ const List<MusicSource> kManageableSearchSources = [
   MusicSource.tx,
   MusicSource.wy,
   MusicSource.mg,
-  MusicSource.qs,
-  MusicSource.am,
 ];
 const Set<MusicSource> kDefaultEnabledSearchSources = {
   MusicSource.kw,
   MusicSource.kg,
   MusicSource.tx,
   MusicSource.wy,
-  MusicSource.qs,
-  MusicSource.am,
 };
 
 enum DownloadFileNameFormat {
@@ -146,7 +140,26 @@ const List<Quality> kQualityRank = [
   Quality.k128,
 ];
 
-const kAppleMusicQualities = [Quality.hires, Quality.flac, Quality.k320];
+/// 启动后默认进入的页面（设置项「启动后显示」）。
+enum AppStartupPage {
+  discovery('discovery', '推荐'),
+  songs('songs', '列表'),
+  player('player', '播放');
+
+  const AppStartupPage(this.code, this.label);
+
+  final String code;
+  final String label;
+
+  static AppStartupPage fromCode(String? code) {
+    // 旧版本存过 'settings'，该选项已移除，回落默认的发现页。
+    if (code == 'settings') return discovery;
+    for (final page in values) {
+      if (page.code == code) return page;
+    }
+    return discovery;
+  }
+}
 
 enum OnlinePlaybackQuality {
   highest('highest', '最高可用', '自动选择歌曲提供的最高音质', null),
@@ -167,10 +180,13 @@ enum OnlinePlaybackQuality {
   final String description;
   final Quality? preferredQuality;
 
-  static OnlinePlaybackQuality fromCode(String? code) {
+  static OnlinePlaybackQuality fromCode(
+    String? code, {
+    OnlinePlaybackQuality fallback = OnlinePlaybackQuality.highest,
+  }) {
     for (final preference in values) {
       if (preference.code == code) return preference;
     }
-    return highest;
+    return fallback;
   }
 }

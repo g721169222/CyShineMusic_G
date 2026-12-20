@@ -1,11 +1,8 @@
-import '../../theme/app_theme.dart';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/storage/settings_store.dart';
-import 'shell_bottom_area.dart';
 import 'shell_route_utils.dart';
+import 'widgets/portrait_top_nav.dart';
 import 'widgets/shell_header.dart';
 import 'widgets/scrolling_page_header.dart';
 
@@ -25,36 +22,50 @@ class ShellPageFrame extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final area = ShellBottomArea.maybeOf(context);
-    // Floating controls own their system inset. The page can draw to the
-    // screen edge; ShellBottomArea pads scrollables to clear those controls.
-    final bottomPadding = area?.navigationMode == AppNavigationMode.native
-        ? area!.extent > 0
-              ? area.extent - area.floatingExtent
-              : MediaQuery.paddingOf(context).bottom
-        : 0.0;
     final hidesHeader =
         isDiscoveryLocation(location) ||
         isImmersivePlaylistDetailLocation(location);
+    if (hidesHeader) return child;
+    if (isSettingsSubLocation(location) && topTextNavEnabled(context)) {
+      return _SettingsSubpageFrame(location: location, child: child);
+    }
+    return ScrollingPageHeader(
+      key: ValueKey(location),
+      topInset:
+          MediaQuery.viewPaddingOf(context).top +
+          (isSongsLibraryLocation(location)
+              ? (topTextNavEnabled(context)
+                    ? portraitTopNavExtent + 52
+                    : kSectionHeaderExtent)
+              : (topTextNavEnabled(context) ? portraitContentTopExtent : 72)),
+      headerBuilder: (context, offset) => ShellHeader(
+        location: location,
+        playlistBackLocation: playlistBackLocation,
+        scrollOffset: offset,
+        floating: true,
+      ),
+      child: child,
+    );
+  }
+}
+
+/// 设置二级及以下页面：不再有返回键与标题行，正文与一级页一样整页滚动，
+/// 顶部只留出导航条区域，内容滑到导航条后面时由导航条的渐隐遮罩淡出。
+class _SettingsSubpageFrame extends ConsumerWidget {
+  const _SettingsSubpageFrame({required this.location, required this.child});
+
+  final String location;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final top = MediaQuery.viewPaddingOf(context).top;
+    final background = Theme.of(context).scaffoldBackgroundColor;
     return ColoredBox(
-      color: location.startsWith('/settings')
-          ? Theme.of(context).colorScheme.appSettingsSurface
-          : Colors.transparent,
-      child: Padding(
-        padding: EdgeInsets.only(bottom: bottomPadding),
-        child: hidesHeader
-            ? child
-            : ScrollingPageHeader(
-                key: ValueKey(location),
-                topInset: MediaQuery.viewPaddingOf(context).top + 72,
-                headerBuilder: (context, offset) => ShellHeader(
-                  location: location,
-                  playlistBackLocation: playlistBackLocation,
-                  scrollOffset: offset,
-                  floating: true,
-                ),
-                child: child,
-              ),
+      color: background,
+      child: ScrollHeaderInset(
+        extent: top + portraitContentTopExtent,
+        child: child,
       ),
     );
   }
