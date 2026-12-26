@@ -10,9 +10,11 @@ import 'package:go_router/go_router.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 import 'package:prism_ui/icons/icons.dart' as glyph;
 
+import '../../../core/ui/widgets/app_glass_surface.dart';
 import '../../../core/ui/widgets/header_control_style.dart';
 import '../../shell/widgets/scrolling_page_header.dart';
 import '../../../core/ui/app_corner.dart';
+import '../../../theme/app_typography.dart';
 
 /// 设置体系的三级路由（音源管理 / 均衡器 / 日志控制台）。
 /// 进入这些页时由三级页自己消费 [settingsThirdPageFocusRequested]。
@@ -51,6 +53,7 @@ class SettingsCard extends StatelessWidget {
             prism.ListHeader(title: title!),
           CapsuleSurface(
             padding: EdgeInsets.zero,
+            glass: true,
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
@@ -78,12 +81,22 @@ class SettingsCard extends StatelessWidget {
 /// 二级设置项沿用一级设置页的独立胶囊样式：每项一枚圆角 20 的胶囊，
 /// 项间距 10dp，使用同一胶囊底色与描边。
 class SettingsGroup extends StatelessWidget {
-  const SettingsGroup({super.key, required this.children, this.back = false});
+  const SettingsGroup({
+    super.key,
+    required this.children,
+    this.back = false,
+    this.portraitColumns,
+    this.landscapeColumns,
+  });
 
   final List<Widget> children;
 
   /// 在格子首位插入「返回上级」格子。
   final bool back;
+
+  /// 竖屏/横屏列数覆盖；为空时沿用设置页默认列数。
+  final int? portraitColumns;
+  final int? landscapeColumns;
 
   /// 与一级设置页一致的格子间距。
   static const double gap = 10;
@@ -95,9 +108,11 @@ class SettingsGroup extends StatelessWidget {
       ...children.where((child) => child is! SizedBox),
     ];
     if (items.isEmpty) return const SizedBox.shrink();
-    final columns = MediaQuery.orientationOf(context) == Orientation.landscape
-        ? landscapeContentColumns
-        : 3;
+    final landscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
+    final columns = landscape
+        ? (landscapeColumns ?? landscapeContentColumns)
+        : (portraitColumns ?? 3);
     return GridView.builder(
       shrinkWrap: true,
       padding: EdgeInsets.zero,
@@ -186,7 +201,7 @@ class SettingsAction extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: scheme.onSurfaceVariant,
-                  fontSize: 13,
+                  fontSize: AppFontSize.body,
                   height: 1.2,
                 ),
               ),
@@ -340,13 +355,12 @@ class SettingsTile extends StatelessWidget {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
-          child: DecoratedBox(
+          child: AppGlassSurface(
             key: interactionKey,
-            decoration: BoxDecoration(
-              color: miniPlayerSurfaceFill(context),
-              borderRadius: radius,
-              border: Border.fromBorderSide(miniPlayerSurfaceBorder(context)),
-            ),
+            borderRadius: radius,
+            fill: miniPlayerSurfaceFill(context),
+            border: miniPlayerSurfaceBorder(context),
+            live: true,
             child: Material(
               color: Colors.transparent,
               clipBehavior: Clip.antiAlias,
@@ -386,9 +400,9 @@ class SettingsTile extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 color: titleColor,
-                                fontSize: 13.5,
+                                fontSize: AppFontSize.title,
                                 height: 1.15,
-                                fontWeight: FontWeight.w700,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                           ),
@@ -402,7 +416,7 @@ class SettingsTile extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: controlColor,
-                            fontSize: 10.5,
+                            fontSize: AppFontSize.caption,
                             height: 1.1,
                           ),
                         ),
@@ -518,7 +532,15 @@ class SettingsSwitchAction extends StatelessWidget {
       autofocus: autofocus,
       debugLabel: debugLabel,
       onTap: toggle,
-      control: prism.Switch(value: value, onChanged: onChanged),
+      // 开关滑块与设置格里其他图标同高（18），按比例缩小保留原滑动手感。
+      control: SizedBox(
+        width: 27,
+        height: 18,
+        child: FittedBox(
+          fit: BoxFit.contain,
+          child: prism.Switch(value: value, onChanged: onChanged),
+        ),
+      ),
     );
   }
 }

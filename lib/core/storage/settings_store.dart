@@ -9,7 +9,10 @@ import '../ui/app_corner.dart';
 import '../services/saf_storage.dart';
 import '../api/dio_factory.dart';
 import '../models/enums.dart';
+import '../../theme/app_typography.dart';
+import '../../theme/adaptive_background_mode.dart';
 import '../../theme/color_style.dart';
+import '../../theme/liquid_glass_mode.dart';
 import '../../theme/seed_palette.dart';
 import 'base_url.dart';
 
@@ -25,6 +28,10 @@ const String _kThemeModeKey = 'theme_mode';
 const String _kThemeSeedKey = 'theme_seed_argb';
 const String _kThemePaletteKey = 'theme_palette';
 const String _kColorStyleKey = 'theme_color_style';
+const String _kLiquidGlassModeKey = 'liquid_glass_mode';
+const String _kAdaptiveBackgroundModeKey = 'adaptive_background_mode';
+const String _kXiaomiThemeMigratedKey = 'xiaomi_theme_migrated_v1';
+const String _kAppFontScaleKey = 'app_font_scale';
 const String _kUseDynamicColorKey = 'use_dynamic_color';
 const String _kFlowingLightEnabledKey = 'flowing_light_enabled';
 const String _kSquareAlbumCoverEnabledKey = 'square_album_cover_enabled';
@@ -91,6 +98,31 @@ double normalizeLyricFontSize(double value) =>
 double normalizeMiniLyricFontSize(double value) =>
     value.clamp(kMiniLyricFontSizeMin, kMiniLyricFontSizeMax).roundToDouble();
 
+/// 「自动进入播放器」可选秒数：关闭 / 5 / 8 / 10 秒。
+const List<int> kAutoOpenPlayerSecondsOptions = <int>[0, 5, 8, 10];
+
+/// 「定位当前音乐」可选秒数：关闭 / 3 / 5 秒。
+const List<int> kFocusCurrentSongSecondsOptions = <int>[0, 3, 5];
+
+int _nearestOption(int value, List<int> options) {
+  var best = options.first;
+  var bestDistance = (value - best).abs();
+  for (final option in options.skip(1)) {
+    final distance = (value - option).abs();
+    if (distance < bestDistance) {
+      best = option;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}
+
+int normalizeAutoOpenPlayerSeconds(int value) =>
+    _nearestOption(value, kAutoOpenPlayerSecondsOptions);
+
+int normalizeFocusCurrentSongSeconds(int value) =>
+    _nearestOption(value, kFocusCurrentSongSecondsOptions);
+
 /// 点击搜索单曲时的行为。
 enum SearchPlayMode {
   /// 只播放这一首，其它歌曲留在队列里。
@@ -114,6 +146,9 @@ class AppSettings {
     required this.themeSeed,
     this.themePalette = SeedPalette.defaultColors,
     required this.colorStyle,
+    this.liquidGlassMode = LiquidGlassMode.none,
+    this.adaptiveBackgroundMode = AdaptiveBackgroundMode.off,
+    this.fontScale = kAppFontScaleDefault,
     required this.useDynamicColor,
     required this.flowingLightEnabled,
     this.squareAlbumCoverEnabled = true,
@@ -162,6 +197,15 @@ class AppSettings {
   final Color themeSeed;
   final List<int> themePalette;
   final AppColorStyle colorStyle;
+
+  /// 「按钮风格」：关闭沿用最新版按钮背景，标准和增强使用液态玻璃方案。
+  final LiquidGlassMode liquidGlassMode;
+
+  /// 「自适应背景」：关闭 / 标准（播放页静态背景）/ 动态（播放页动态流光背景）。
+  final AdaptiveBackgroundMode adaptiveBackgroundMode;
+
+  /// 全应用界面四级字号（10/14/18/22）的缩放比例，默认 1.0（标准）。
+  final double fontScale;
   final bool useDynamicColor;
 
   /// Whether the regular player backdrop animates its extracted colors.
@@ -181,7 +225,7 @@ class AppSettings {
   /// 竖屏播放页迷你歌词字号。
   final double miniLyricFontSize;
 
-  /// 全应用圆角矩形的圆角尺寸（0~40，默认 10）。
+  /// 全应用圆角矩形的圆角尺寸（10 / 15 / 20 / 25，默认 15）。
   final double appCornerRadius;
 
   double get effectiveLyricFontWeightLandscape =>
@@ -287,6 +331,9 @@ class AppSettings {
     Color? themeSeed,
     List<int>? themePalette,
     AppColorStyle? colorStyle,
+    LiquidGlassMode? liquidGlassMode,
+    AdaptiveBackgroundMode? adaptiveBackgroundMode,
+    double? fontScale,
     bool? useDynamicColor,
     bool? flowingLightEnabled,
     bool? squareAlbumCoverEnabled,
@@ -337,6 +384,10 @@ class AppSettings {
     themeSeed: themeSeed ?? this.themeSeed,
     themePalette: themePalette ?? this.themePalette,
     colorStyle: colorStyle ?? this.colorStyle,
+    liquidGlassMode: liquidGlassMode ?? this.liquidGlassMode,
+    adaptiveBackgroundMode:
+        adaptiveBackgroundMode ?? this.adaptiveBackgroundMode,
+    fontScale: fontScale ?? this.fontScale,
     useDynamicColor: useDynamicColor ?? this.useDynamicColor,
     flowingLightEnabled: flowingLightEnabled ?? this.flowingLightEnabled,
     squareAlbumCoverEnabled:
@@ -494,6 +545,27 @@ class SettingsNotifier extends Notifier<AppSettings> {
     if (playerEffects.immersive && storedFlowingLight != false) {
       unawaited(_prefs.setBool(_kFlowingLightEnabledKey, false));
     }
+    // 从 1.1.95 起默认采用小米系统配色：老安装首次升级时一次性迁移到
+    // 小米风格 + 小米蓝，之后仍可在「配色风格 / 主题色彩」里自由修改。
+    final migrateXiaomiTheme =
+        !(_prefs.getBool(_kXiaomiThemeMigratedKey) ?? false);
+    if (migrateXiaomiTheme) {
+      unawaited(_prefs.setBool(_kXiaomiThemeMigratedKey, true));
+      unawaited(_prefs.setString(_kColorStyleKey, AppColorStyle.xiaomi.code));
+      unawaited(_prefs.setInt(_kThemeSeedKey, kXiaomiBlue.toARGB32()));
+      unawaited(_prefs.setBool(_kUseDynamicColorKey, false));
+    }
+    final storedThemeSeed =
+        _prefs.getInt(_kThemeSeedKey) ?? SeedPalette.defaultSeed.toARGB32();
+    final resolvedThemeSeed = migrateXiaomiTheme
+        ? kXiaomiBlue.toARGB32()
+        : storedThemeSeed;
+    final resolvedColorStyle = migrateXiaomiTheme
+        ? AppColorStyle.xiaomi
+        : AppColorStyle.fromCode(_prefs.getString(_kColorStyleKey));
+    final resolvedUseDynamicColor = migrateXiaomiTheme
+        ? false
+        : (_prefs.getBool(_kUseDynamicColorKey) ?? false);
     return AppSettings(
       downloadDir: downloadDir,
       downloadFileNameFormat: DownloadFileNameFormat.fromCode(
@@ -503,9 +575,7 @@ class SettingsNotifier extends Notifier<AppSettings> {
       useBuiltInSourceFilePicker:
           _prefs.getBool(_kUseBuiltInSourceFilePickerKey) ?? false,
       themeMode: _decodeThemeMode(_prefs.getString(_kThemeModeKey)),
-      themeSeed: Color(
-        _prefs.getInt(_kThemeSeedKey) ?? SeedPalette.defaultSeed.toARGB32(),
-      ),
+      themeSeed: Color(resolvedThemeSeed),
       themePalette: List<int>.unmodifiable({
         ...(_prefs
                     .getStringList(_kThemePaletteKey)
@@ -517,8 +587,17 @@ class SettingsNotifier extends Notifier<AppSettings> {
             _prefs.containsKey(_kThemeSeedKey))
           _prefs.getInt(_kThemeSeedKey)!,
       }),
-      colorStyle: AppColorStyle.fromCode(_prefs.getString(_kColorStyleKey)),
-      useDynamicColor: _prefs.getBool(_kUseDynamicColorKey) ?? false,
+      colorStyle: resolvedColorStyle,
+      liquidGlassMode: LiquidGlassMode.fromCode(
+        _prefs.getString(_kLiquidGlassModeKey),
+      ),
+      adaptiveBackgroundMode: AdaptiveBackgroundMode.fromCode(
+        _prefs.getString(_kAdaptiveBackgroundModeKey),
+      ),
+      fontScale: normalizeAppFontScale(
+        _prefs.getDouble(_kAppFontScaleKey) ?? kAppFontScaleDefault,
+      ),
+      useDynamicColor: resolvedUseDynamicColor,
       flowingLightEnabled: playerEffects.flowingLight,
       squareAlbumCoverEnabled:
           _prefs.getBool(_kSquareAlbumCoverEnabledKey) ?? true,
@@ -580,10 +659,12 @@ class SettingsNotifier extends Notifier<AppSettings> {
           _prefs.getBool(_kReplaceQueueOnSearchPlayKey) ?? false,
       insertQueueOnSearchPlay:
           _prefs.getBool(_kInsertQueueOnSearchPlayKey) ?? true,
-      autoOpenPlayerSeconds: (_prefs.getInt(_kAutoOpenPlayerSecondsKey) ?? 0)
-          .clamp(0, 60),
-      focusCurrentSongSeconds:
-          (_prefs.getInt(_kFocusCurrentSongSecondsKey) ?? 0).clamp(0, 60),
+      autoOpenPlayerSeconds: normalizeAutoOpenPlayerSeconds(
+        _prefs.getInt(_kAutoOpenPlayerSecondsKey) ?? 0,
+      ),
+      focusCurrentSongSeconds: normalizeFocusCurrentSongSeconds(
+        _prefs.getInt(_kFocusCurrentSongSecondsKey) ?? 0,
+      ),
       discoverySourceOrder: decodeDiscoverySourceOrder(
         _prefs.getStringList(_kDiscoverySourceOrderKey),
       ),
@@ -736,12 +817,35 @@ class SettingsNotifier extends Notifier<AppSettings> {
     await _prefs.remove(_kThemePaletteKey);
     state = state.copyWith(themePalette: SeedPalette.defaultColors);
     await selectThemeColor(SeedPalette.defaultSeed);
-    await setColorStyle(AppColorStyle.vivid);
+    await setColorStyle(AppColorStyle.xiaomi);
   }
 
   Future<void> setColorStyle(AppColorStyle style) async {
     await _prefs.setString(_kColorStyleKey, style.code);
     state = state.copyWith(colorStyle: style);
+  }
+
+  Future<void> setLiquidGlassMode(LiquidGlassMode mode) async {
+    if (state.liquidGlassMode == mode) return;
+    await _prefs.setString(_kLiquidGlassModeKey, mode.code);
+    state = state.copyWith(liquidGlassMode: mode);
+  }
+
+  Future<void> setAdaptiveBackgroundMode(AdaptiveBackgroundMode mode) async {
+    if (state.adaptiveBackgroundMode != mode) {
+      await _prefs.setString(_kAdaptiveBackgroundModeKey, mode.code);
+      state = state.copyWith(adaptiveBackgroundMode: mode);
+    }
+    // 动态自适应背景复用播放页的动态流光；选择动态时若动态流光关闭则自动开启。
+    if (mode == AdaptiveBackgroundMode.dynamic && !state.flowingLightEnabled) {
+      await setFlowingLightEnabled(true);
+    }
+  }
+
+  Future<void> setFontScale(double scale) async {
+    final next = normalizeAppFontScale(scale);
+    await _prefs.setDouble(_kAppFontScaleKey, next);
+    state = state.copyWith(fontScale: next);
   }
 
   Future<void> setUseDynamicColor(bool value) async {
@@ -907,6 +1011,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
       'themeSeedArgb': state.themeSeed.toARGB32(),
       'themePalette': state.themePalette,
       'colorStyle': state.colorStyle.code,
+      'liquidGlassMode': state.liquidGlassMode.code,
+      'adaptiveBackgroundMode': state.adaptiveBackgroundMode.code,
+      'fontScale': state.fontScale,
       'useDynamicColor': state.useDynamicColor,
       'flowingLightEnabled': state.flowingLightEnabled,
       'squareAlbumCoverEnabled': state.squareAlbumCoverEnabled,
@@ -1014,6 +1121,12 @@ class SettingsNotifier extends Notifier<AppSettings> {
       ),
       themePalette: _backupPalette(json, current.themePalette),
       colorStyle: _backupColorStyle(json, current.colorStyle),
+      liquidGlassMode: _backupLiquidGlassMode(json, current.liquidGlassMode),
+      adaptiveBackgroundMode: _backupAdaptiveBackgroundMode(
+        json,
+        current.adaptiveBackgroundMode,
+      ),
+      fontScale: _backupFontScale(json, current.fontScale),
       useDynamicColor: _backupBool(
         json,
         'useDynamicColor',
@@ -1153,6 +1266,12 @@ class SettingsNotifier extends Notifier<AppSettings> {
         next.themePalette.map((value) => value.toString()).toList(),
       ),
       _prefs.setString(_kColorStyleKey, next.colorStyle.code),
+      _prefs.setString(_kLiquidGlassModeKey, next.liquidGlassMode.code),
+      _prefs.setString(
+        _kAdaptiveBackgroundModeKey,
+        next.adaptiveBackgroundMode.code,
+      ),
+      _prefs.setDouble(_kAppFontScaleKey, next.fontScale),
       _prefs.setBool(_kUseDynamicColorKey, next.useDynamicColor),
       _prefs.setBool(_kFlowingLightEnabledKey, next.flowingLightEnabled),
       _prefs.setBool(_kImmersivePlayerEnabledKey, next.immersivePlayerEnabled),
@@ -1422,6 +1541,41 @@ class SettingsNotifier extends Notifier<AppSettings> {
     return value;
   }
 
+  static LiquidGlassMode _backupLiquidGlassMode(
+    Map<String, dynamic> json,
+    LiquidGlassMode current,
+  ) {
+    if (!json.containsKey('liquidGlassMode')) return current;
+    final value = json['liquidGlassMode'];
+    if (value is! String ||
+        !LiquidGlassMode.values.any((mode) => mode.code == value)) {
+      throw const FormatException('配置字段 liquidGlassMode 无效');
+    }
+    return LiquidGlassMode.fromCode(value, fallback: current);
+  }
+
+  static AdaptiveBackgroundMode _backupAdaptiveBackgroundMode(
+    Map<String, dynamic> json,
+    AdaptiveBackgroundMode current,
+  ) {
+    if (!json.containsKey('adaptiveBackgroundMode')) return current;
+    final value = json['adaptiveBackgroundMode'];
+    if (value is! String ||
+        !AdaptiveBackgroundMode.values.any((mode) => mode.code == value)) {
+      throw const FormatException('配置字段 adaptiveBackgroundMode 无效');
+    }
+    return AdaptiveBackgroundMode.fromCode(value, fallback: current);
+  }
+
+  static double _backupFontScale(Map<String, dynamic> json, double current) {
+    if (!json.containsKey('fontScale')) return current;
+    final value = json['fontScale'];
+    if (value is! num || !value.isFinite || value <= 0) {
+      throw const FormatException('配置字段 fontScale 无效');
+    }
+    return normalizeAppFontScale(value.toDouble());
+  }
+
   static NetworkAdapterMode _backupNetworkAdapterMode(
     Map<String, dynamic> json,
     NetworkAdapterMode current,
@@ -1454,6 +1608,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
     'themeSeedArgb': state.themeSeed.toARGB32(),
     'themePalette': state.themePalette,
     'colorStyle': state.colorStyle.code,
+    'liquidGlassMode': state.liquidGlassMode.code,
+    'adaptiveBackgroundMode': state.adaptiveBackgroundMode.code,
+    'fontScale': state.fontScale,
     'useDynamicColor': state.useDynamicColor,
     'flowingLightEnabled': state.flowingLightEnabled,
     'squareAlbumCoverEnabled': state.squareAlbumCoverEnabled,
@@ -1489,6 +1646,49 @@ class SettingsNotifier extends Notifier<AppSettings> {
       syncedStyle = AppColorStyle.fromCode(rawStyle);
     } else {
       throw const FormatException('云端配色风格无效');
+    }
+
+    final rawLiquidGlass = json['liquidGlassMode'];
+    final LiquidGlassMode? syncedLiquidGlass;
+    if (rawLiquidGlass == null) {
+      syncedLiquidGlass = null;
+    } else if (rawLiquidGlass is String &&
+        LiquidGlassMode.values.any((mode) => mode.code == rawLiquidGlass)) {
+      syncedLiquidGlass = LiquidGlassMode.fromCode(
+        rawLiquidGlass,
+        fallback: state.liquidGlassMode,
+      );
+    } else {
+      throw const FormatException('云端按钮风格设置无效');
+    }
+
+    final rawAdaptiveBackground = json['adaptiveBackgroundMode'];
+    final AdaptiveBackgroundMode? syncedAdaptiveBackground;
+    if (rawAdaptiveBackground == null) {
+      syncedAdaptiveBackground = null;
+    } else if (rawAdaptiveBackground is String &&
+        AdaptiveBackgroundMode.values.any(
+          (mode) => mode.code == rawAdaptiveBackground,
+        )) {
+      syncedAdaptiveBackground = AdaptiveBackgroundMode.fromCode(
+        rawAdaptiveBackground,
+        fallback: state.adaptiveBackgroundMode,
+      );
+    } else {
+      throw const FormatException('云端自适应背景设置无效');
+    }
+
+    // fontScale 是后加字段：旧版本云端数据没有它时保留本机缩放。
+    final rawFontScale = json['fontScale'];
+    final double? syncedFontScale;
+    if (rawFontScale == null) {
+      syncedFontScale = null;
+    } else if (rawFontScale is num &&
+        rawFontScale.isFinite &&
+        rawFontScale > 0) {
+      syncedFontScale = normalizeAppFontScale(rawFontScale.toDouble());
+    } else {
+      throw const FormatException('云端字体缩放无效');
     }
 
     // flowingLightEnabled 同样是后加字段，缺失时保留本机开关。
@@ -1555,6 +1755,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
       themeSeed: Color(rawSeed),
       themePalette: syncedPalette,
       colorStyle: syncedStyle,
+      liquidGlassMode: syncedLiquidGlass,
+      adaptiveBackgroundMode: syncedAdaptiveBackground,
+      fontScale: syncedFontScale,
       useDynamicColor: rawDynamic,
       flowingLightEnabled: playerEffects.flowingLight,
       squareAlbumCoverEnabled: rawSquareCover as bool?,
@@ -1570,6 +1773,18 @@ class SettingsNotifier extends Notifier<AppSettings> {
     );
     if (syncedStyle != null) {
       await _prefs.setString(_kColorStyleKey, syncedStyle.code);
+    }
+    if (syncedLiquidGlass != null) {
+      await _prefs.setString(_kLiquidGlassModeKey, syncedLiquidGlass.code);
+    }
+    if (syncedAdaptiveBackground != null) {
+      await _prefs.setString(
+        _kAdaptiveBackgroundModeKey,
+        syncedAdaptiveBackground.code,
+      );
+    }
+    if (syncedFontScale != null) {
+      await _prefs.setDouble(_kAppFontScaleKey, syncedFontScale);
     }
     await Future.wait([
       if (syncedFlowingLight != null ||
@@ -1670,13 +1885,13 @@ class SettingsNotifier extends Notifier<AppSettings> {
   }
 
   Future<void> setAutoOpenPlayerSeconds(int seconds) async {
-    final value = seconds.clamp(0, 60);
+    final value = normalizeAutoOpenPlayerSeconds(seconds);
     await _prefs.setInt(_kAutoOpenPlayerSecondsKey, value);
     state = state.copyWith(autoOpenPlayerSeconds: value);
   }
 
   Future<void> setFocusCurrentSongSeconds(int seconds) async {
-    final value = seconds.clamp(0, 60);
+    final value = normalizeFocusCurrentSongSeconds(seconds);
     await _prefs.setInt(_kFocusCurrentSongSecondsKey, value);
     state = state.copyWith(focusCurrentSongSeconds: value);
   }

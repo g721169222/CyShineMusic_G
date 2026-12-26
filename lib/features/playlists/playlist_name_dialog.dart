@@ -1,4 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../core/device/device_profile.dart';
+import '../../core/ui/focusable_tap.dart';
+import '../../core/ui/widgets/app_confirmation_buttons.dart';
 
 Future<String?> showPlaylistNameDialog(
   BuildContext context, {
@@ -34,6 +39,11 @@ class _PlaylistNameDialog extends StatefulWidget {
 
 class _PlaylistNameDialogState extends State<_PlaylistNameDialog> {
   late final TextEditingController _controller;
+  final FocusNode _fieldFocus = FocusNode(debugLabel: 'playlist-name-input');
+  final FocusNode _cancelFocus = FocusNode(debugLabel: 'playlist-name-cancel');
+  final FocusNode _confirmFocus = FocusNode(
+    debugLabel: 'playlist-name-confirm',
+  );
 
   @override
   void initState() {
@@ -48,6 +58,9 @@ class _PlaylistNameDialogState extends State<_PlaylistNameDialog> {
   @override
   void dispose() {
     _controller.dispose();
+    _fieldFocus.dispose();
+    _cancelFocus.dispose();
+    _confirmFocus.dispose();
     super.dispose();
   }
 
@@ -57,26 +70,55 @@ class _PlaylistNameDialogState extends State<_PlaylistNameDialog> {
 
   @override
   Widget build(BuildContext context) {
+    // 电视：输入框不自动弹键盘，首焦点落在「取消」；上下键进出输入框，
+    // 左右键在取消/保存之间切换。手机/平板仍直接弹出输入法并全选原名。
+    final isTv = DeviceKindScope.maybeOf(context) == DeviceKind.tv;
     return AlertDialog(
       icon: const Icon(Icons.queue_music_rounded),
       title: Text(widget.title),
-      content: TextField(
-        controller: _controller,
-        autofocus: true,
-        maxLength: 40,
-        textInputAction: TextInputAction.done,
-        decoration: const InputDecoration(
-          labelText: '歌单名称',
-          hintText: '例如：夜晚循环',
+      content: TvTextFocusEscape(
+        downFocusNode: _cancelFocus,
+        child: TextField(
+          controller: _controller,
+          focusNode: _fieldFocus,
+          autofocus: !isTv,
+          maxLength: 40,
+          textInputAction: TextInputAction.done,
+          decoration: const InputDecoration(
+            labelText: '歌单名称',
+            hintText: '例如：夜晚循环',
+          ),
+          onSubmitted: _submit,
         ),
-        onSubmitted: _submit,
       ),
+      actionsPadding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
+        SizedBox(
+          width: double.maxFinite,
+          child: AppConfirmationButtons(
+            autofocusCancel: isTv,
+            autofocusConfirm: false,
+            cancelDebugLabel: 'playlist-name-cancel',
+            confirmDebugLabel: 'playlist-name-confirm',
+            cancelFocusNode: _cancelFocus,
+            confirmFocusNode: _confirmFocus,
+            cancelFocusTargets: {
+              LogicalKeyboardKey.arrowLeft: _cancelFocus,
+              LogicalKeyboardKey.arrowRight: _confirmFocus,
+              LogicalKeyboardKey.arrowUp: _fieldFocus,
+              LogicalKeyboardKey.arrowDown: _cancelFocus,
+            },
+            confirmFocusTargets: {
+              LogicalKeyboardKey.arrowLeft: _cancelFocus,
+              LogicalKeyboardKey.arrowRight: _confirmFocus,
+              LogicalKeyboardKey.arrowUp: _fieldFocus,
+              LogicalKeyboardKey.arrowDown: _confirmFocus,
+            },
+            onCancel: () => Navigator.of(context).pop(),
+            onConfirm: _submit,
+            confirmChild: Text(widget.actionLabel),
+          ),
         ),
-        FilledButton(onPressed: _submit, child: Text(widget.actionLabel)),
       ],
     );
   }

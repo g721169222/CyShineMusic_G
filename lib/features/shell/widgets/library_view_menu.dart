@@ -11,6 +11,7 @@ import '../../discovery/discovery_controller.dart';
 import '../../playlists/playlist_store.dart';
 import '../../songs/songs_toolbar_state.dart';
 import '../../../core/ui/app_corner.dart';
+import '../../../theme/app_typography.dart';
 
 /// 列表页顶部的歌单切换按钮：标题同时作为切换入口。
 ///
@@ -78,11 +79,11 @@ class LibraryViewMenu extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = this.scheme;
-    // 标题字号 20，文字区固定宽度：竖屏 6 个汉字、横屏 12 个汉字，
+    // 标题字号 14，文字区固定宽度：竖屏 6 个汉字、横屏 12 个汉字，
     // 歌单名长短都不改变按钮宽度（横屏保持原样）。
     final landscape =
         MediaQuery.orientationOf(context) == Orientation.landscape;
-    const fontSize = 20.0;
+    const fontSize = AppFontSize.body;
     final titleChars = landscape ? 12 : 6;
     final titleWidth =
         MediaQuery.textScalerOf(context).scale(fontSize) * titleChars;
@@ -109,6 +110,7 @@ class LibraryViewMenu extends ConsumerWidget {
       child: ExcludeFocus(
         child: prism.TonalButtonTheme(
           size: prism.TonalButtonSize.bar,
+          glass: prism.LiquidGlassScope.of(context),
           child: prism.ElasticPress(
             child: prism.IconButton(
               tooltip: '歌单：$title',

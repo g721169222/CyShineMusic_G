@@ -1,19 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/storage/settings_store.dart';
 import '../player_controller.dart';
 import 'player_layout.dart';
 import 'player_palette.dart';
 import 'track_change_switcher.dart';
+import '../../../theme/app_typography.dart';
 
 /// 播放页「歌曲名 + 歌手名」文字块。
 ///
 /// - 竖屏/紧凑布局：挂在顶部栏（TopChromeRow）左侧，左对齐、原样式。
 /// - 横屏宽屏：居中放在专辑图正上方（与专辑图中心点对齐），歌名上边界
 ///   与右侧歌词上边界齐平。
-/// - 横竖屏统一：第一行歌名字号固定 22，第二行歌手名字号固定 16
-///   （横屏歌手名粗细仍取横屏歌词粗细设置）。
+/// - 横竖屏统一：第一行歌名字号固定 22，第二行歌手名字号固定 16；
+///   字体粗细仅保留不加粗 400 / 加粗 600 两档，此处均为常规 400。
 class PlayerTrackHeading extends ConsumerWidget {
   const PlayerTrackHeading({super.key, this.wide = false});
 
@@ -27,16 +27,6 @@ class PlayerTrackHeading extends ConsumerWidget {
             (id: s.track?.id, title: s.track?.title, artist: s.track?.artist),
       ),
     );
-    final lyricFont = wide
-        ? ref.watch(
-            settingsProvider.select(
-              (settings) => (
-                size: settings.effectiveLyricFontSizeLandscape,
-                weight: settings.effectiveLyricFontWeightLandscape,
-              ),
-            ),
-          )
-        : null;
     final title = trackMetadata.title;
     final Widget child;
     if (title != null && title.trim().isNotEmpty) {
@@ -54,8 +44,8 @@ class PlayerTrackHeading extends ConsumerWidget {
             textAlign: wide ? TextAlign.center : TextAlign.start,
             style: TextStyle(
               color: playerInk(context),
-              fontSize: 22,
-              fontWeight: FontWeight.w500,
+              fontSize: AppFontSize.headline,
+              fontWeight: FontWeight.w400,
               height: 1.05,
             ),
           ),
@@ -70,13 +60,8 @@ class PlayerTrackHeading extends ConsumerWidget {
             textAlign: wide ? TextAlign.center : TextAlign.start,
             style: TextStyle(
               color: playerMuted(context).withValues(alpha: 0.78),
-              fontSize: 16,
-              fontWeight: wide
-                  ? FontWeight((lyricFont?.weight ?? 400).round())
-                  : FontWeight.w400,
-              fontVariations: wide && lyricFont != null
-                  ? [FontVariation.weight(lyricFont.weight)]
-                  : null,
+              fontSize: AppFontSize.title,
+              fontWeight: FontWeight.w400,
               height: wide ? 1.2 : 1.05,
               letterSpacing: 0,
             ),

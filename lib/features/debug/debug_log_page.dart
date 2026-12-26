@@ -15,6 +15,7 @@ import '../../theme/app_motion.dart';
 import '../shell/widgets/scrolling_page_header.dart';
 import 'widgets/log_recording_menu.dart';
 import '../../core/ui/app_corner.dart';
+import '../../theme/app_typography.dart';
 
 class DebugLogPage extends StatefulWidget {
   const DebugLogPage({super.key});
@@ -284,7 +285,7 @@ class _DebugToolbar extends StatelessWidget {
             '$lineCount 行',
             style: TextStyle(
               color: scheme.onSurfaceVariant,
-              fontSize: 12,
+              fontSize: AppFontSize.caption,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -424,8 +425,8 @@ class _EmptyTerminal extends StatelessWidget {
         style: TextStyle(
           color: Colors.white.withValues(alpha: 0.62),
           fontFamily: 'monospace',
-          fontSize: 13,
-          fontWeight: FontWeight.w500,
+          fontSize: AppFontSize.body,
+          fontWeight: FontWeight.w400,
         ),
       ),
     );
@@ -447,7 +448,7 @@ class _LogLine extends StatelessWidget {
         style: TextStyle(
           color: color,
           fontFamily: 'monospace',
-          fontSize: 11.5,
+          fontSize: AppFontSize.caption,
           height: 1.35,
         ),
       ),

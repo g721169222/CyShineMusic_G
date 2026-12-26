@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:prism_ui/prism_ui.dart' as prism;
 
+import '../../core/models/enums.dart';
 import '../../core/ui/app_corner.dart';
 import '../../core/ui/app_floating_dialog.dart';
 import '../../core/ui/focusable_tap.dart';
@@ -9,6 +9,9 @@ import '../../core/ui/widgets/app_navigation_button.dart';
 import 'playlist_models.dart';
 import 'playlist_store.dart';
 import 'widgets/playlist_artwork.dart';
+import '../../theme/app_typography.dart';
+import '../songs/widgets/song_row_actions.dart';
+import '../songs/widgets/song_row_chrome.dart';
 
 enum PlaylistBrowserMode { browse, addSongs }
 
@@ -83,7 +86,7 @@ class _PlaylistBrowserDialogState
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: scheme.onSurface,
-                        fontSize: 18,
+                        fontSize: AppFontSize.title,
                         fontWeight: FontWeight.w600,
                         height: 1.1,
                       ),
@@ -93,8 +96,8 @@ class _PlaylistBrowserDialogState
                       '${playlists.length} 个歌单',
                       style: TextStyle(
                         color: scheme.onSurfaceVariant,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
+                        fontSize: AppFontSize.body,
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
                   ],
@@ -156,44 +159,50 @@ class _PlaylistSheetTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = prism.Theme.of(context).colorScheme;
-    return TvButtonFocus(
-      borderRadius: BorderRadius.circular(appRectRadius),
-      onPressed: onTap,
-      autofocus: autofocus,
-      child: prism.Card(
-        onPressed: onTap,
-        radius: appRectRadius,
-        child: prism.ListRow(
-          minHeight: 68,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          leading: PlaylistCover(
-            playlist: playlist,
-            size: 44,
-            radius: appRectRadius,
-            placeholder: Container(
-              width: 44,
-              height: 44,
+    final scheme = Theme.of(context).colorScheme;
+    final importedSource = MusicSource.fromCode(
+      playlist.originSourceCode ?? '',
+    );
+    final sourceLabel = playlist.isOnlineImport ? importedSource.label : '本地';
+    return SongRowLayout(
+      card: SongRowCard(
+        cover: PlaylistCover(
+          playlist: playlist,
+          size: kSongRowCoverSize,
+          radius: kSongRowCoverSize / 2,
+          placeholder: Container(
+            width: kSongRowCoverSize,
+            height: kSongRowCoverSize,
+            decoration: BoxDecoration(
               color: scheme.secondaryContainer,
-              alignment: Alignment.center,
-              child: Icon(
-                Icons.queue_music_rounded,
-                color: scheme.onSecondaryContainer,
-                size: 23,
-              ),
+              shape: BoxShape.circle,
+            ),
+            alignment: Alignment.center,
+            child: Icon(
+              Icons.queue_music_rounded,
+              color: scheme.onSecondaryContainer,
+              size: 19,
             ),
           ),
-          title: Text(
-            playlist.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-          subtitle: Text('${playlist.tracks.length} 首歌曲'),
-          trailing: Icon(
-            selecting ? Icons.add_rounded : Icons.chevron_right_rounded,
-          ),
         ),
+        title: playlist.name,
+        subtitle: '${playlist.tracks.length} 首歌曲',
+        sourceLabel: sourceLabel,
+        onTap: onTap,
+        autofocus: autofocus,
+        semanticHint: selecting ? '轻触添加到歌单' : '轻触打开歌单',
+      ),
+      trailing: SongRowActionButtons(
+        actions: [
+          SongRowAction(
+            tooltip: selecting ? '添加到歌单' : '打开歌单',
+            icon: Icon(
+              selecting ? Icons.add_rounded : Icons.chevron_right_rounded,
+              size: 18,
+            ),
+            onPressed: onTap,
+          ),
+        ],
       ),
     );
   }
@@ -230,7 +239,7 @@ class _EmptyPlaylists extends StatelessWidget {
           textAlign: TextAlign.center,
           style: TextStyle(
             color: scheme.onSurface,
-            fontSize: 16,
+            fontSize: AppFontSize.title,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -240,7 +249,7 @@ class _EmptyPlaylists extends StatelessWidget {
           textAlign: TextAlign.center,
           style: TextStyle(
             color: scheme.onSurfaceVariant,
-            fontSize: 12.5,
+            fontSize: AppFontSize.caption,
             height: 1.4,
           ),
         ),

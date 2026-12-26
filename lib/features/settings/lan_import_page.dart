@@ -18,6 +18,7 @@ import '../../core/ui/discovery_focus.dart';
 import '../shell/shell_bottom_area.dart';
 import '../shell/widgets/scrolling_page_header.dart';
 import 'widgets/settings_action.dart';
+import '../../theme/app_typography.dart';
 
 /// 局域网导入：手机扫码后在网页上传音源脚本/音乐文件或粘贴音源链接。
 /// 音源（.js 脚本与脚本链接）会直接导入「设置 → 音源管理」，可立即启用。
@@ -309,7 +310,10 @@ async function send(){const v=document.getElementById('t').value;const r=await f
               Center(
                 child: SelectableText(
                   url,
-                  style: TextStyle(fontSize: 16, color: scheme.primary),
+                  style: TextStyle(
+                    fontSize: AppFontSize.title,
+                    color: scheme.primary,
+                  ),
                 ),
               ),
               const SizedBox(height: 8),
@@ -317,7 +321,10 @@ async function send(){const v=document.getElementById('t').value;const r=await f
                 child: Text(
                   '手机连同一 Wi-Fi，扫码后即可上传音乐文件或粘贴音源链接',
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 12, color: scheme.outline),
+                  style: TextStyle(
+                    fontSize: AppFontSize.caption,
+                    color: scheme.outline,
+                  ),
                 ),
               ),
             ],
@@ -326,7 +333,10 @@ async function send(){const v=document.getElementById('t').value;const r=await f
               for (final line in _lines)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Text(line, style: const TextStyle(fontSize: 13)),
+                  child: Text(
+                    line,
+                    style: const TextStyle(fontSize: AppFontSize.body),
+                  ),
                 ),
             ],
           ],

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'seed_swatch_row.dart';
 import 'settings_style.dart';
+import '../../../theme/app_typography.dart';
 
 class ThemeSeedRow extends StatelessWidget {
   const ThemeSeedRow({
@@ -35,8 +36,8 @@ class ThemeSeedRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: scheme.onSurface,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w500,
+                      fontSize: AppFontSize.body,
+                      fontWeight: FontWeight.w400,
                       height: 1.16,
                     ),
                   ),
@@ -47,8 +48,8 @@ class ThemeSeedRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: scheme.outline,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
+                      fontSize: AppFontSize.caption,
+                      fontWeight: FontWeight.w400,
                       height: 1.2,
                     ),
                   ),
@@ -131,8 +132,8 @@ class DynamicColorRow extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: scheme.onSurface,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w500,
+                  fontSize: AppFontSize.body,
+                  fontWeight: FontWeight.w400,
                   height: 1.16,
                 ),
               ),
@@ -143,8 +144,8 @@ class DynamicColorRow extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: scheme.outline,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
+                  fontSize: AppFontSize.caption,
+                  fontWeight: FontWeight.w400,
                   height: 1.2,
                 ),
               ),

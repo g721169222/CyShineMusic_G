@@ -7,6 +7,7 @@ import '../../../core/ui/focusable_tap.dart';
 import '../../../core/ui/widgets/app_navigation_button.dart';
 import '../../../theme/app_motion.dart';
 import '../../../core/ui/app_corner.dart';
+import '../../../theme/app_typography.dart';
 
 /// 选择文件夹 / 脚本文件：统一用与「选择下载音质」一致的悬浮窗口呈现
 /// （原半屏 Sheet 改为居中圆角弹窗，横竖屏、电视与手机一致）。
@@ -123,6 +124,14 @@ class _StorageFolderPickerSheetState extends State<StorageFolderPickerSheet> {
 
   bool get _canGoUp => _currentPath != null || _history.isNotEmpty;
 
+  IconData get _fileTypeIcon {
+    final extensions = widget.fileExtensions;
+    if (extensions == null) return Icons.folder_rounded;
+    return extensions.contains('js')
+        ? Icons.javascript_rounded
+        : Icons.queue_music_rounded;
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -159,9 +168,7 @@ class _StorageFolderPickerSheetState extends State<StorageFolderPickerSheet> {
                       shape: BoxShape.circle,
                     ),
                     child: Icon(
-                      widget.fileExtensions == null
-                          ? Icons.folder_rounded
-                          : Icons.javascript_rounded,
+                      _fileTypeIcon,
                       color: scheme.onSecondaryContainer,
                       size: 24,
                     ),
@@ -178,7 +185,7 @@ class _StorageFolderPickerSheetState extends State<StorageFolderPickerSheet> {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           color: scheme.onSurface,
-                          fontSize: 18,
+                          fontSize: AppFontSize.title,
                           fontWeight: FontWeight.w600,
                           height: 1.1,
                         ),
@@ -190,8 +197,8 @@ class _StorageFolderPickerSheetState extends State<StorageFolderPickerSheet> {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           color: scheme.onSurfaceVariant,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
+                          fontSize: AppFontSize.body,
+                          fontWeight: FontWeight.w400,
                         ),
                       ),
                     ],
@@ -283,7 +290,7 @@ class _StorageFolderPickerSheetState extends State<StorageFolderPickerSheet> {
             ? '没有可浏览的存储位置'
             : widget.fileExtensions == null
             ? '没有子文件夹'
-            : '没有可导入的脚本或子文件夹',
+            : '没有可导入的文件或子文件夹',
         subtitle: _currentPath == null ? '请确认已授予存储访问权限' : _currentPath!,
         action: prism.TextButton.icon(
           onPressed: _load,
@@ -303,6 +310,7 @@ class _StorageFolderPickerSheetState extends State<StorageFolderPickerSheet> {
           final entry = _entries[index];
           return _StorageEntryTile(
             entry: entry,
+            fileIcon: _fileTypeIcon,
             onTap: () => _open(entry),
             // 电视遥控：打开选择器后首焦点落在第一项，方向键可达列表。
             autofocus: index == 0,
@@ -316,11 +324,13 @@ class _StorageFolderPickerSheetState extends State<StorageFolderPickerSheet> {
 class _StorageEntryTile extends StatelessWidget {
   const _StorageEntryTile({
     required this.entry,
+    required this.fileIcon,
     required this.onTap,
     this.autofocus = false,
   });
 
   final StorageBrowserEntry entry;
+  final IconData fileIcon;
   final VoidCallback onTap;
   final bool autofocus;
 
@@ -337,7 +347,7 @@ class _StorageEntryTile extends StatelessWidget {
               ? Icons.storage_rounded
               : entry.isDirectory
               ? Icons.folder_rounded
-              : Icons.javascript_rounded,
+              : fileIcon,
           color: entry.canRead ? scheme.primary : scheme.outline,
         ),
         title: Text(entry.name, maxLines: 1, overflow: TextOverflow.ellipsis),

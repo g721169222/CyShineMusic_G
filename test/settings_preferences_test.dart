@@ -403,10 +403,10 @@ void main() {
       await pumpSection(SettingsSection.appearance);
       expect(find.text('主题'), findsNothing);
       expect(find.text('材质'), findsNothing);
-      expect(find.text('配色风格'), findsOneWidget);
+      expect(find.text('配色风格'), findsNothing);
       expect(find.text('自定义颜色'), findsNothing);
       expect(find.text('主题色彩'), findsOneWidget);
-      const appearanceOrder = ['主题模式', '主题色彩', '配色风格', '导航模式'];
+      const appearanceOrder = ['主题模式', '主题色彩', '导航模式'];
       for (var i = 0; i < appearanceOrder.length - 1; i++) {
         final upper = tester.getTopLeft(find.text(appearanceOrder[i])).dy;
         final lower = tester.getTopLeft(find.text(appearanceOrder[i + 1])).dy;

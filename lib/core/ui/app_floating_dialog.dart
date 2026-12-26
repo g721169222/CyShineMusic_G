@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../theme/app_theme.dart';
 import 'app_corner.dart';
 
 /// 应用统一的「悬浮窗口」外观（与选择下载音质弹窗一致）：
@@ -23,7 +24,7 @@ Future<T?> showAppFloatingDialog<T>({
       final scheme = Theme.of(dialogContext).colorScheme;
       return Dialog(
         insetPadding: const EdgeInsets.symmetric(horizontal: 22, vertical: 24),
-        backgroundColor: backgroundColor ?? scheme.surfaceContainerHigh,
+        backgroundColor: backgroundColor ?? scheme.appDialogSurface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(appRectRadius),
         ),

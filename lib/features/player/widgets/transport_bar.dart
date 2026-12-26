@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/device/device_profile.dart';
 import '../../../core/ui/car_display_layout.dart';
 import '../../../core/ui/discovery_focus.dart';
+import '../../../core/ui/widgets/app_glass_surface.dart';
 import '../../../core/ui/focusable_tap.dart';
 import '../../../theme/app_motion.dart';
 import '../player_controller.dart';
@@ -17,6 +18,7 @@ import 'player_control_color.dart';
 import 'player_layout.dart';
 import 'player_slider_thumb_shape.dart';
 import '../../../core/ui/app_corner.dart';
+import '../../../theme/app_typography.dart';
 
 class TransportBar extends ConsumerStatefulWidget {
   const TransportBar({super.key, this.progressBarKey});
@@ -145,7 +147,7 @@ class _TransportBarState extends ConsumerState<TransportBar> {
             valueIndicatorColor: ink,
             valueIndicatorTextStyle: TextStyle(
               color: indicatorTextColor,
-              fontSize: 12,
+              fontSize: AppFontSize.caption,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -222,7 +224,7 @@ class _TransportBarState extends ConsumerState<TransportBar> {
             child: IconButton(
               tooltip: '上一首',
               onPressed: canControl ? controller.playPrevious : null,
-              style: wide ? _wideControlStyle : null,
+              style: appFlatIconButtonStyle(wide ? _wideControlStyle : null),
               icon: Icon(
                 Icons.skip_previous_rounded,
                 color: controlColor,
@@ -268,7 +270,7 @@ class _TransportBarState extends ConsumerState<TransportBar> {
             child: IconButton(
               tooltip: '下一首',
               onPressed: canControl ? controller.playNext : null,
-              style: wide ? _wideControlStyle : null,
+              style: appFlatIconButtonStyle(wide ? _wideControlStyle : null),
               icon: Icon(
                 Icons.skip_next_rounded,
                 color: controlColor,
@@ -407,8 +409,8 @@ class _TransportBarState extends ConsumerState<TransportBar> {
   TextStyle _timeStyle(BuildContext context) {
     return TextStyle(
       color: playerMuted(context),
-      fontSize: 15,
-      fontWeight: FontWeight.w500,
+      fontSize: AppFontSize.body,
+      fontWeight: FontWeight.w400,
     );
   }
 
@@ -451,14 +453,16 @@ class _PlaybackModeButton extends StatelessWidget {
     return IconButton(
       tooltip: mode.label,
       onPressed: enabled ? onPressed : null,
-      style: wide
-          ? IconButton.styleFrom(
-              fixedSize: const Size.square(54),
-              minimumSize: const Size.square(54),
-              padding: EdgeInsets.zero,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            )
-          : IconButton.styleFrom(fixedSize: const Size.square(48)),
+      style: appFlatIconButtonStyle(
+        wide
+            ? IconButton.styleFrom(
+                fixedSize: const Size.square(54),
+                minimumSize: const Size.square(54),
+                padding: EdgeInsets.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              )
+            : IconButton.styleFrom(fixedSize: const Size.square(48)),
+      ),
       icon: AnimatedSwitcher(
         duration: MediaQuery.disableAnimationsOf(context)
             ? Duration.zero

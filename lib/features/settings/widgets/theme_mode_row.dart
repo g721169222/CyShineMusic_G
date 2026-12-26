@@ -5,6 +5,7 @@ import '../../../core/storage/settings_store.dart';
 import '../../../theme/app_motion.dart';
 import 'settings_style.dart';
 import '../../../core/ui/app_corner.dart';
+import '../../../theme/app_typography.dart';
 
 class ThemeModeRow extends ConsumerWidget {
   const ThemeModeRow({super.key, required this.value});
@@ -132,8 +133,8 @@ class _ModePill extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: selected ? selectedOnFill(scheme) : scheme.outline,
-                fontSize: 12,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                fontSize: AppFontSize.body,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
               ),
             ),
           ),

@@ -20,12 +20,10 @@ import '../../core/ui/app_toast.dart';
 import '../../core/ui/content_padding.dart';
 import '../../core/ui/car_display_layout.dart';
 import '../../core/ui/discovery_focus.dart';
-import '../../core/ui/focusable_tap.dart';
 import '../shell/shell_bottom_area.dart';
 import '../shell/shell_toolbar_visibility.dart';
 import '../shell/widgets/scrolling_page_header.dart';
 import '../settings/widgets/settings_action.dart';
-import '../settings/widgets/settings_sheet.dart';
 import '../settings/widgets/storage_folder_picker_sheet.dart';
 import 'music_source_import_dialog.dart';
 import 'music_source_update_prompt.dart';
@@ -156,24 +154,43 @@ class _MusicSourcePanelState extends ConsumerState<MusicSourcePanel> {
         message: '还没有音源',
       );
     }
+    final enabled = value.enabledRecords;
+    final ordered = <MusicSourceRecord>[
+      ...enabled,
+      ...value.records.where((record) => !value.isEnabled(record.id)),
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (var index = 0; index < value.records.length; index++) ...[
-          MusicSourceCard(
-            record: value.records[index],
-            enabled: value.isEnabled(value.records[index].id),
-            priority: value.priorityOf(value.records[index].id),
-            busy:
-                _importing || _checkingId != null || value.activatingId != null,
-            activating:
-                value.activatingId == value.records[index].id ||
-                _checkingId == value.records[index].id,
-            onToggle: (enabled) => _toggle(value.records[index], enabled),
-            onDelete: () => _delete(value.records[index]),
-            onUpdate: () => _checkUpdate(value.records[index]),
+        for (var index = 0; index < ordered.length; index++) ...[
+          Builder(
+            builder: (context) {
+              final record = ordered[index];
+              final priority = value.priorityOf(record.id);
+              final isEnabled = priority != null;
+              return MusicSourceCard(
+                record: record,
+                enabled: isEnabled,
+                priority: priority,
+                busy:
+                    _importing ||
+                    _checkingId != null ||
+                    value.activatingId != null,
+                activating:
+                    value.activatingId == record.id || _checkingId == record.id,
+                onToggle: (enabled) => _toggle(record, enabled),
+                onMoveUp: isEnabled && priority > 1
+                    ? () => _moveSource(record, -1)
+                    : null,
+                onMoveDown: isEnabled && priority < enabled.length
+                    ? () => _moveSource(record, 1)
+                    : null,
+                onDelete: () => _delete(record),
+                onUpdate: () => _checkUpdate(record),
+              );
+            },
           ),
-          if (index != value.records.length - 1) const SizedBox(height: 10),
+          if (index != ordered.length - 1) const SizedBox(height: 10),
         ],
       ],
     );
@@ -314,6 +331,16 @@ class _MusicSourcePanelState extends ConsumerState<MusicSourcePanel> {
     }
   }
 
+  Future<void> _moveSource(MusicSourceRecord record, int offset) async {
+    try {
+      await ref
+          .read(musicSourceControllerProvider.notifier)
+          .moveEnabled(record.id, offset);
+    } catch (error) {
+      _showError(error);
+    }
+  }
+
   Future<void> _checkUpdate(MusicSourceRecord record) async {
     if (_checkingId != null || _importing) return;
     setState(() => _checkingId = record.id);
@@ -358,34 +385,11 @@ class _MusicSourcePanelState extends ConsumerState<MusicSourcePanel> {
   }
 
   Future<void> _delete(MusicSourceRecord record) async {
-    final confirmed = await showSettingsDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('删除音源'),
-        content: Text('确定删除「${record.name}」吗？'),
-        actions: [
-          TvButtonFocus(
-            autofocus: true,
-            debugLabel: 'music-source-delete-cancel',
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('取消'),
-            ),
-          ),
-          TvButtonFocus(
-            debugLabel: 'music-source-delete-confirm',
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('删除'),
-            ),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
-    await ref.read(musicSourceControllerProvider.notifier).remove(record.id);
+    try {
+      await ref.read(musicSourceControllerProvider.notifier).remove(record.id);
+    } catch (error) {
+      _showError(error);
+    }
   }
 
   void _showError(Object error) {

@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
 
+import 'color_style.dart';
+
 class SeedPalette {
   const SeedPalette._();
 
-  static const Color defaultSeed = Color(0xFF007AFF);
+  static const Color defaultSeed = kXiaomiBlue;
 
   // Prism UI's default accent colors, in its displayed order.
   static const List<int> defaultColors = [
-    0xFF007AFF,
+    0xFF3482FF,
     0xFFCB30E0,
     0xFFFF2D55,
     0xFFFF383C,

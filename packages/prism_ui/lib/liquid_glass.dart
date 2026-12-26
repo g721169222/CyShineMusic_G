@@ -371,9 +371,9 @@ class LiquidGlassStyle {
     );
   }
 
-  LiquidGlassStyle copyWith({double? blur, double? hazeBlur}) =>
+  LiquidGlassStyle copyWith({Color? tint, double? blur, double? hazeBlur}) =>
       LiquidGlassStyle(
-        tint: tint,
+        tint: tint ?? this.tint,
         contrast: contrast,
         blur: blur ?? this.blur,
         haze: haze,

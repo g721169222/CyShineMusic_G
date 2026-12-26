@@ -4,6 +4,7 @@ import '../../../core/models/enums.dart';
 import '../playlist_models.dart';
 import 'playlist_artwork.dart';
 import '../../../core/ui/app_corner.dart';
+import '../../../theme/app_typography.dart';
 
 /// Compact playlist info card shown above the track list, replacing the old
 /// full-width `PlaylistSummary` hero card.
@@ -59,7 +60,7 @@ class PlaylistDetailSummaryCard extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: scheme.onSurface,
-                    fontSize: 15.5,
+                    fontSize: AppFontSize.body,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -74,8 +75,8 @@ class PlaylistDetailSummaryCard extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: scheme.onSurfaceVariant,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
+                    fontSize: AppFontSize.caption,
+                    fontWeight: FontWeight.w400,
                   ),
                 ),
               ],

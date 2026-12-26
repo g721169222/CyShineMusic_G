@@ -24,6 +24,7 @@ import '../shell/shell_bottom_area.dart';
 import '../settings/widgets/settings_action.dart';
 import '../../core/ui/app_corner.dart';
 import '../../core/ui/car_display_layout.dart';
+import '../../theme/app_typography.dart';
 
 class DownloadHistoryPage extends ConsumerStatefulWidget {
   const DownloadHistoryPage({super.key});
@@ -357,7 +358,7 @@ class _SectionHeader extends StatelessWidget {
           title,
           style: TextStyle(
             color: scheme.primary,
-            fontSize: 18,
+            fontSize: AppFontSize.title,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -372,7 +373,7 @@ class _SectionHeader extends StatelessWidget {
             '$count',
             style: TextStyle(
               color: scheme.onSurfaceVariant,
-              fontSize: 12,
+              fontSize: AppFontSize.caption,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -424,7 +425,7 @@ class _TaskCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: scheme.onSurface,
-                        fontSize: 16,
+                        fontSize: AppFontSize.title,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -437,7 +438,7 @@ class _TaskCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: scheme.onSurfaceVariant,
-                        fontSize: 13,
+                        fontSize: AppFontSize.body,
                       ),
                     ),
                   ],
@@ -473,7 +474,7 @@ class _TaskCard extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: scheme.onSurfaceVariant,
-                    fontSize: 12,
+                    fontSize: AppFontSize.caption,
                   ),
                 ),
               ),
@@ -482,8 +483,8 @@ class _TaskCard extends StatelessWidget {
                   '${_formatBytes(task.received)} / ${_formatBytes(task.total!)}',
                   style: TextStyle(
                     color: scheme.onSurfaceVariant,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
+                    fontSize: AppFontSize.caption,
+                    fontWeight: FontWeight.w400,
                   ),
                 ),
             ],
@@ -552,7 +553,7 @@ class _PercentPill extends StatelessWidget {
         label,
         style: TextStyle(
           color: task.stage == DownloadStage.failed ? scheme.error : color,
-          fontSize: 12,
+          fontSize: AppFontSize.caption,
           fontWeight: FontWeight.w600,
         ),
       ),
@@ -638,7 +639,7 @@ class _HistoryTileContent extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: scheme.onSurface,
-                        fontSize: 15,
+                        fontSize: AppFontSize.body,
                         fontWeight: FontWeight.w600,
                         height: 1.15,
                       ),
@@ -652,8 +653,8 @@ class _HistoryTileContent extends StatelessWidget {
                         color: entry.isCompleted
                             ? scheme.onSurfaceVariant
                             : scheme.error,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
+                        fontSize: AppFontSize.caption,
+                        fontWeight: FontWeight.w400,
                         height: 1.15,
                       ),
                     ),

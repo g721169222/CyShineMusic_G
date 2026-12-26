@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/ui/cover_image_source.dart';
 import '../../../theme/app_motion.dart';
+import '../../../theme/app_typography.dart';
 
 class LeaderboardArtwork extends StatelessWidget {
   const LeaderboardArtwork({
@@ -87,8 +88,8 @@ class _FallbackArtwork extends StatelessWidget {
                   'TOP',
                   style: TextStyle(
                     color: foreground.withValues(alpha: 0.72),
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
+                    fontSize: AppFontSize.caption,
+                    fontWeight: FontWeight.w600,
                     letterSpacing: 1.5,
                   ),
                 ),
@@ -99,9 +100,9 @@ class _FallbackArtwork extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: foreground,
-                    fontSize: 16,
+                    fontSize: AppFontSize.title,
                     height: 1.12,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ],

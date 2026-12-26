@@ -8,6 +8,7 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 import '../../shell/shell_bottom_area.dart';
 import '../songs_toolbar_state.dart';
 import '../../../core/ui/app_corner.dart';
+import '../../../theme/app_typography.dart';
 
 class SongsListSummary extends StatelessWidget {
   const SongsListSummary({
@@ -57,7 +58,7 @@ class SongsListSummary extends StatelessWidget {
               // 与发现页「官方排行榜」区块标题同一套字体样式。
               style: Theme.of(
                 context,
-              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
             ),
           ),
           if (showSort)
@@ -75,7 +76,7 @@ class SongsListSummary extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  fontSize: 12,
+                  fontSize: AppFontSize.caption,
                 ),
               ),
           ] else if (showBatchButton)

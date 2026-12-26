@@ -5,6 +5,7 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../equalizer_store.dart';
 import '../../../core/ui/app_corner.dart';
+import '../../../theme/app_typography.dart';
 
 class EqualizerCurve extends StatelessWidget {
   const EqualizerCurve({super.key, required this.settings});
@@ -26,6 +27,7 @@ class EqualizerCurve extends StatelessWidget {
             painter: _EqualizerCurvePainter(
               settings: settings,
               scheme: Theme.of(context).colorScheme,
+              textScaler: MediaQuery.textScalerOf(context),
             ),
             child: const SizedBox(height: 176, width: double.infinity),
           ),
@@ -36,10 +38,15 @@ class EqualizerCurve extends StatelessWidget {
 }
 
 class _EqualizerCurvePainter extends CustomPainter {
-  const _EqualizerCurvePainter({required this.settings, required this.scheme});
+  const _EqualizerCurvePainter({
+    required this.settings,
+    required this.scheme,
+    required this.textScaler,
+  });
 
   final EqualizerSettings settings;
   final ColorScheme scheme;
+  final TextScaler textScaler;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -182,11 +189,12 @@ class _EqualizerCurvePainter extends CustomPainter {
           text: hint,
           style: TextStyle(
             color: scheme.onSurfaceVariant.withValues(alpha: 0.85),
-            fontSize: 12,
+            fontSize: AppFontSize.caption,
             fontWeight: FontWeight.w600,
           ),
         ),
         textDirection: TextDirection.ltr,
+        textScaler: textScaler,
       )..layout();
       final rect = Rect.fromCenter(
         center: Offset(size.width / 2, size.height / 2),
@@ -206,8 +214,8 @@ class _EqualizerCurvePainter extends CustomPainter {
     String text,
     Offset offset, {
     Color? color,
-    double fontSize = 9,
-    FontWeight fontWeight = FontWeight.w500,
+    double fontSize = AppFontSize.caption,
+    FontWeight fontWeight = FontWeight.w400,
   }) {
     final painter = TextPainter(
       text: TextSpan(
@@ -220,6 +228,7 @@ class _EqualizerCurvePainter extends CustomPainter {
         ),
       ),
       textDirection: TextDirection.ltr,
+      textScaler: textScaler,
     )..layout();
     painter.paint(canvas, offset);
   }
@@ -239,7 +248,9 @@ class _EqualizerCurvePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _EqualizerCurvePainter oldDelegate) {
-    return oldDelegate.settings != settings || oldDelegate.scheme != scheme;
+    return oldDelegate.settings != settings ||
+        oldDelegate.scheme != scheme ||
+        oldDelegate.textScaler != textScaler;
   }
 }
 

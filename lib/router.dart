@@ -29,6 +29,7 @@ import 'features/shell/player_pull_scope.dart';
 import 'features/shell/shell_navigation.dart';
 import 'features/shell/shell_page_storage.dart';
 import 'features/shell/shell_page_frame.dart';
+import 'features/shell/adaptive_app_background.dart';
 import 'features/shell/shell_route_utils.dart';
 import 'features/songs/songs_page.dart';
 import 'theme/app_motion.dart';
@@ -556,7 +557,7 @@ CustomTransitionPage<void> _containerTransformPage(
         child: child,
       ),
     ),
-    child: child,
+    child: AdaptivePageBackdrop(child: child),
   );
 }
 
@@ -592,7 +593,7 @@ CustomTransitionPage<void> _fadeThroughPage(
         ),
       );
     },
-    child: child,
+    child: AdaptivePageBackdrop(child: child),
   );
 }
 

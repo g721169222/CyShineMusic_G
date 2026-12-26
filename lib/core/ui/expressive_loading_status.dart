@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'app_circular_loading_indicator.dart';
+import '../../theme/app_typography.dart';
 
 class ExpressiveLoadingStatus extends StatelessWidget {
   const ExpressiveLoadingStatus({
@@ -42,7 +43,7 @@ class ExpressiveLoadingStatus extends StatelessWidget {
                 style: TextStyle(
                   color: scheme.onSurface,
                   fontWeight: FontWeight.w600,
-                  fontSize: 18,
+                  fontSize: AppFontSize.title,
                   height: 1.16,
                 ),
               ),
@@ -55,8 +56,8 @@ class ExpressiveLoadingStatus extends StatelessWidget {
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: scheme.onSurfaceVariant,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
+                      fontSize: AppFontSize.body,
+                      fontWeight: FontWeight.w400,
                       height: 1.45,
                     ),
                   ),

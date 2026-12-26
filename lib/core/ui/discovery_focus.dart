@@ -410,4 +410,32 @@ class PlayerFocusRelay {
 
     WidgetsBinding.instance.addPostFrameCallback((_) => attempt());
   }
+
+  /// 把焦点送回指定的已绑定节点（用于弹窗关闭后回到呼出前的控件）。
+  /// 同样连续两帧确认，避免路由退场时的焦点作用域清理把刚恢复的焦点抢走。
+  static void focusNodeWhenReady(FocusNode target, {int maxTries = 30}) {
+    var tries = 0;
+    var confirmed = false;
+    void attempt() {
+      if (target.context != null) {
+        if (!target.hasFocus) {
+          confirmed = false;
+          target.requestFocus();
+        } else if (!confirmed) {
+          confirmed = true;
+        } else {
+          return;
+        }
+      } else {
+        confirmed = false;
+      }
+      tries += 1;
+      if (tries < maxTries) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => attempt());
+        WidgetsBinding.instance.scheduleFrame();
+      }
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) => attempt());
+  }
 }

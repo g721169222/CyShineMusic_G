@@ -628,7 +628,6 @@ class _OnlinePlaylistDetailPageState
       immersiveStatusBar: !wide,
       child: Builder(
         builder: (context) {
-          final scheme = Theme.of(context).colorScheme;
           Future<void> refresh() async {
             ref.invalidate(onlinePlaylistDetailProvider(_key));
             await ref.read(onlinePlaylistDetailProvider(_key).future);
@@ -663,10 +662,9 @@ class _OnlinePlaylistDetailPageState
               loadingMore ||
               (loadMoreError != null &&
                   playlist.tracks.length < playlist.totalTracks);
-          // 横屏（非分栏）下歌曲走两列：手机横过来时一行两首，纵向密度翻倍。
+          // 横竖屏与宽屏歌曲列表均保持单列；横屏只收紧左右留白。
           final landscape =
               MediaQuery.orientationOf(context) == Orientation.landscape;
-          final twoColumnTracks = !wide && landscape;
           // 横屏左右留白收紧到状态栏时间那条线以内，文字与按钮贴边显示。
           // 横屏左右留白统一 40dp，竖屏 20dp。
           final sidePad = landscape ? 40.0 : 20.0;
@@ -676,7 +674,7 @@ class _OnlinePlaylistDetailPageState
               ? contentLeftPadding(context)
               : contentLeftPadding(context, portrait: listPad);
 
-          Widget trackCell(int index, {bool reverseActions = false}) {
+          Widget trackCell(int index) {
             if (!searching && !_batchMode) {
               _requestMoreTracksIfNeeded(playlist, index);
             }
@@ -696,7 +694,6 @@ class _OnlinePlaylistDetailPageState
                 child: _OnlinePlaylistTrackTile(
                   key: ValueKey(_trackKey(music)),
                   music: music,
-                  reverseActions: reverseActions,
                   batchMode: _batchMode,
                   selected: _selectedTrackIds.contains(_trackKey(music)),
                   onToggleSelected: _batchSubmitting
@@ -826,59 +823,23 @@ class _OnlinePlaylistDetailPageState
                         ),
                       ),
                     )
-                  else if (twoColumnTracks)
-                    SliverPadding(
-                      padding: EdgeInsets.fromLTRB(
-                        listStart,
-                        0,
-                        listPad,
-                        hasTrackFooter
-                            ? 0
-                            : _batchMode
-                            ? 12
-                            : ShellBottomArea.contentPadding(context, 104),
-                      ),
-                      sliver: SliverList.builder(
-                        itemCount: (visibleTracks.length + 1) ~/ 2,
-                        itemBuilder: (context, row) {
-                          final left = row * 2;
-                          final right = left + 1;
-                          return Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Row(
-                                children: [
-                                  Expanded(child: trackCell(left)),
-                                  const SizedBox(width: 4),
-                                  Expanded(
-                                    child: right < visibleTracks.length
-                                        ? trackCell(right, reverseActions: true)
-                                        : const SizedBox.shrink(),
-                                  ),
-                                ],
-                              ),
-                              if (right < visibleTracks.length)
-                                const SongListDivider(),
-                            ],
-                          );
-                        },
-                      ),
-                    )
                   else
                     SliverPadding(
                       padding: EdgeInsets.fromLTRB(
-                        listPad,
+                        landscape ? listStart : listPad,
                         0,
                         listPad,
                         hasTrackFooter
                             ? 0
                             : _batchMode
                             ? 12
-                            : 156,
+                            : ShellBottomArea.contentPadding(
+                                context,
+                                landscape ? 104 : 156,
+                              ),
                       ),
-                      sliver: SliverList.separated(
+                      sliver: SliverList.builder(
                         itemCount: visibleTracks.length,
-                        separatorBuilder: (_, _) => const SongListDivider(),
                         itemBuilder: (context, index) => trackCell(index),
                       ),
                     ),
@@ -1070,7 +1031,7 @@ class _OnlinePlaylistDetailPageState
           }
 
           return Scaffold(
-            backgroundColor: scheme.surface,
+            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
             body: wide
                 ? PlaylistWideBody(
                     topBar: placeholder
@@ -1364,12 +1325,10 @@ class _OnlinePlaylistTrackTile extends ConsumerStatefulWidget {
     required this.batchMode,
     required this.selected,
     required this.onToggleSelected,
-    this.reverseActions = false,
   });
 
   final MusicInfo music;
   final VoidCallback? onPlay;
-  final bool reverseActions;
   final bool batchMode;
   final bool selected;
   final VoidCallback? onToggleSelected;
@@ -1423,7 +1382,6 @@ class _OnlinePlaylistTrackTileState
       onAddToPlaylist: () => showAddMusicToPlaylist(context, ref, widget.music),
       onPlay: widget.onPlay ?? () {},
       onPlayAction: widget.onPlay,
-      reverseActions: widget.reverseActions,
     );
   }
 }
@@ -1490,9 +1448,8 @@ class _DetailError extends StatelessWidget {
       immersiveStatusBar: !wide,
       child: Builder(
         builder: (context) {
-          final scheme = Theme.of(context).colorScheme;
           return Scaffold(
-            backgroundColor: scheme.surface,
+            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
             body: wide
                 ? PlaylistWideBody(
                     topBar: ImmersivePlaylistTopBar(
@@ -1610,7 +1567,7 @@ class _PlaylistTracksHeading extends StatelessWidget {
                   child: Text(
                     _label,
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w600,
                       letterSpacing: 0,
                     ),
                   ),

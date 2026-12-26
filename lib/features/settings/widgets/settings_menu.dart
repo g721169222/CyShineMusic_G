@@ -3,6 +3,7 @@ import 'package:prism_ui/icons/icons.dart' as glyph;
 
 import '../../../core/ui/radio_menu.dart';
 import 'settings_action.dart';
+import '../../../theme/app_typography.dart';
 
 class SettingsMenuOption extends RadioMenuOption {
   const SettingsMenuOption({
@@ -115,9 +116,9 @@ class _SettingsMenuActionState extends State<SettingsMenuAction> {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: scheme.onSurfaceVariant,
-                fontSize: 12,
+                fontSize: AppFontSize.body,
                 height: 1.1,
-                fontWeight: FontWeight.w500,
+                fontWeight: FontWeight.w400,
               ),
             ),
           ),

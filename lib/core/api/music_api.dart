@@ -251,7 +251,7 @@ class MusicApi {
 
   Future<LeaderboardSummary> getLeaderboardPreview(
     LeaderboardSummary board, {
-    int limit = 3,
+    int limit = 5,
   }) {
     return LeaderboardSdk.preview(board, limit: limit);
   }

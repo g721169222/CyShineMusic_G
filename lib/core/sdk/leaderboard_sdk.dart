@@ -61,7 +61,7 @@ class LeaderboardSdk {
 
   static Future<LeaderboardSummary> preview(
     LeaderboardSummary board, {
-    int limit = 3,
+    int limit = 5,
     SdkJsonLoader? jsonLoader,
     LeaderboardJsonPoster? jsonPoster,
     LeaderboardPlaylistLoader? playlistLoader,

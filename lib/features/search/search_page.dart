@@ -29,6 +29,7 @@ import 'widgets/catalog_results.dart';
 import 'widgets/search_field.dart';
 import 'widgets/search_filters.dart';
 import 'widgets/tv_search_keyboard.dart';
+import '../../theme/app_typography.dart';
 
 class SearchPage extends ConsumerStatefulWidget {
   const SearchPage({super.key});
@@ -171,7 +172,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                 ShellSectionHeader(
                   title: '搜索',
                   compact: true,
-                  fontSize: 22,
+                  fontSize: AppFontSize.headline,
                   // 横屏左右边距与列表一致（40）。
                   horizontalPadding: _pageSide(context),
                 ),
@@ -458,7 +459,7 @@ class _DiscoveryPlatformHeader extends StatelessWidget {
           ShellSectionHeader(
             title: '推荐',
             compact: true,
-            fontSize: 22,
+            fontSize: AppFontSize.headline,
             horizontalPadding: _pageSide(context),
           ),
           Padding(
@@ -505,7 +506,10 @@ class _SearchPrompt extends StatelessWidget {
               '请输入要搜索的歌曲、艺人、歌单、专辑',
               key: const ValueKey('search-empty-prompt'),
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 14, color: scheme.onSurfaceVariant),
+              style: TextStyle(
+                fontSize: AppFontSize.body,
+                color: scheme.onSurfaceVariant,
+              ),
             ),
           ],
         ),

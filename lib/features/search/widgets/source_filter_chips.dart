@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../../core/models/enums.dart';
 import '../../../core/storage/settings_store.dart';
 import '../../../theme/app_motion.dart';
 import '../search_controller.dart';
 import '../../../core/ui/app_corner.dart';
+import '../../../theme/app_typography.dart';
 
 class SourceFilterChips extends ConsumerWidget {
   const SourceFilterChips({super.key});
@@ -60,16 +62,24 @@ class SourceFilterChips extends ConsumerWidget {
         );
       },
     );
-    final surface = DecoratedBox(
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(appRectRadius),
-        border: Border.all(
-          color: scheme.outlineVariant.withValues(alpha: 0.28),
-        ),
-      ),
-      child: content,
-    );
+    final surface = prism.LiquidGlassScope.of(context)
+        ? prism.LiquidGlass(
+            style: prism.LiquidGlassStyle.pill(
+              prism.Theme.of(context).colorScheme,
+            ),
+            borderRadius: BorderRadius.circular(appRectRadius),
+            child: content,
+          )
+        : DecoratedBox(
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainerHigh,
+              borderRadius: BorderRadius.circular(appRectRadius),
+              border: Border.all(
+                color: scheme.outlineVariant.withValues(alpha: 0.28),
+              ),
+            ),
+            child: content,
+          );
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: SizedBox(
@@ -184,10 +194,10 @@ class _SourceChipState extends State<_SourceChip>
                 curve: AppMotion.emphasized,
                 style: TextStyle(
                   color: foreground,
-                  fontSize: 12,
+                  fontSize: AppFontSize.caption,
                   fontWeight: widget.selected
                       ? FontWeight.w600
-                      : FontWeight.w500,
+                      : FontWeight.w400,
                   height: 1,
                   letterSpacing: 0,
                 ),

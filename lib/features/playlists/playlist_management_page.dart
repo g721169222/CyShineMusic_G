@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -7,17 +8,22 @@ import 'package:prism_ui/icons/prism_glyphs.dart' as prism_glyphs;
 import 'package:prism_ui/icons/icons.dart' as glyph;
 
 import '../../core/models/enums.dart';
+import '../../core/services/permission_service.dart';
+import '../../core/services/storage_browser_service.dart';
 import '../../core/ui/app_floating_dialog.dart';
 import '../../core/ui/app_scrollbar.dart';
 import '../../core/ui/app_toast.dart';
 import '../../core/ui/focusable_tap.dart';
 import '../../core/ui/widgets/app_navigation_button.dart';
+import '../../core/ui/widgets/header_control_style.dart';
 import '../../core/ui/content_padding.dart';
 import '../../core/ui/car_display_layout.dart';
 import '../../core/ui/music_action_glyphs.dart';
+import '../settings/widgets/storage_folder_picker_sheet.dart';
 import '../shell/shell_bottom_area.dart';
 import '../shell/widgets/scrolling_page_header.dart';
 import 'lx_playlist_import.dart';
+import 'online_playlist_import_page.dart';
 import 'online_playlist_updater.dart';
 import 'playlist_cover_resolver.dart';
 import 'playlist_name_dialog.dart';
@@ -26,6 +32,9 @@ import 'playlist_store.dart';
 import 'widgets/playlist_artwork.dart';
 import 'widgets/playlist_management_menu.dart';
 import '../../core/ui/app_corner.dart';
+import '../../theme/app_typography.dart';
+import '../songs/widgets/song_row_actions.dart';
+import '../songs/widgets/song_row_chrome.dart';
 
 /// 歌单管理统一使用悬浮窗口控制：从列表页「歌单管理」按钮或空歌单入口打开，
 /// 新建、导入、重命名、更新、删除都在窗口内完成；点开某个歌单后再关闭窗口
@@ -69,6 +78,7 @@ class _PlaylistManagementPageState
   }
 
   bool _importingLx = false;
+  bool _showingOnlineImport = false;
   String? _lxImportProgress;
   final Set<String> _updatingPlaylistIds = <String>{};
 
@@ -77,14 +87,18 @@ class _PlaylistManagementPageState
     if (!widget.asWindow) {
       final menuState = _menuState;
       scheduleMicrotask(() {
-        if (menuState.mounted &&
-            identical(menuState.state.owner, _menuOwner)) {
+        if (menuState.mounted && identical(menuState.state.owner, _menuOwner)) {
           menuState.state = const PlaylistManagementMenuState();
         }
       });
     }
     _scrollController.dispose();
     super.dispose();
+  }
+
+  void _openOnlineImport() {
+    if (_showingOnlineImport) return;
+    setState(() => _showingOnlineImport = true);
   }
 
   /// 窗口模式下关闭窗口并携带目标地址；页面模式仍直接替换路由。
@@ -97,17 +111,53 @@ class _PlaylistManagementPageState
   }
 
   ButtonStyle _windowActionStyle(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final glass = prism.LiquidGlassScope.of(context);
     return FilledButton.styleFrom(
+      backgroundColor: glass ? Colors.transparent : capsuleControlFill(context),
+      disabledBackgroundColor: glass
+          ? Colors.transparent
+          : capsuleControlFill(context),
+      foregroundColor: scheme.onSurface,
       padding: const EdgeInsets.symmetric(horizontal: 8),
       minimumSize: const Size(0, 40),
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+      shape: const StadiumBorder(),
+      textStyle: const TextStyle(
+        fontSize: AppFontSize.title,
+        fontWeight: FontWeight.w600,
+      ),
+    ).copyWith(
+      side: WidgetStatePropertyAll(
+        glass ? BorderSide.none : miniPlayerSurfaceBorder(context),
+      ),
+    );
+  }
+
+  Widget _windowActionButton(
+    BuildContext context, {
+    required VoidCallback? onPressed,
+    required Widget icon,
+    required String label,
+  }) {
+    return FilledButton(
+      onPressed: onPressed,
+      style: _windowActionStyle(context),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [icon, const SizedBox(width: 8), Text(label, maxLines: 1)],
+        ),
+      ),
     );
   }
 
   Widget _buildWindow(BuildContext context, List<LocalPlaylist> playlists) {
     final scheme = Theme.of(context).colorScheme;
-    final imported = playlists.where((playlist) => playlist.isOnlineImport).length;
+    final imported = playlists
+        .where((playlist) => playlist.isOnlineImport)
+        .length;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -140,7 +190,7 @@ class _PlaylistManagementPageState
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: scheme.onSurface,
-                        fontSize: 18,
+                        fontSize: AppFontSize.title,
                         fontWeight: FontWeight.w600,
                         height: 1.1,
                       ),
@@ -152,8 +202,8 @@ class _PlaylistManagementPageState
                           : '${playlists.length} 个歌单 · $imported 个收藏',
                       style: TextStyle(
                         color: scheme.onSurfaceVariant,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
+                        fontSize: AppFontSize.body,
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
                   ],
@@ -179,13 +229,13 @@ class _PlaylistManagementPageState
                 child: TvButtonFocus(
                   autofocus: true,
                   debugLabel: 'playlist-management-create',
-                  borderRadius: BorderRadius.circular(appRectRadius),
+                  borderRadius: pillBorderRadius,
                   onPressed: () => unawaited(_createPlaylist(context, ref)),
-                  child: FilledButton.tonalIcon(
+                  child: _windowActionButton(
+                    context,
                     onPressed: () => unawaited(_createPlaylist(context, ref)),
-                    style: _windowActionStyle(context),
                     icon: const Icon(Icons.add_rounded, size: 18),
-                    label: const Text('新建歌单'),
+                    label: '新建歌单',
                   ),
                 ),
               ),
@@ -193,13 +243,13 @@ class _PlaylistManagementPageState
               Expanded(
                 child: TvButtonFocus(
                   debugLabel: 'playlist-management-online-import',
-                  borderRadius: BorderRadius.circular(appRectRadius),
-                  onPressed: () => _leaveTo(context, '/playlists/import'),
-                  child: FilledButton.tonalIcon(
-                    onPressed: () => _leaveTo(context, '/playlists/import'),
-                    style: _windowActionStyle(context),
+                  borderRadius: pillBorderRadius,
+                  onPressed: _openOnlineImport,
+                  child: _windowActionButton(
+                    context,
+                    onPressed: _openOnlineImport,
                     icon: const Icon(Icons.cloud_download_outlined, size: 18),
-                    label: const Text('在线导入'),
+                    label: '在线导入',
                   ),
                 ),
               ),
@@ -207,18 +257,18 @@ class _PlaylistManagementPageState
               Expanded(
                 child: TvButtonFocus(
                   debugLabel: 'playlist-management-lx-import',
-                  borderRadius: BorderRadius.circular(appRectRadius),
+                  borderRadius: pillBorderRadius,
                   onPressed: _importingLx
                       ? null
                       : () => unawaited(_importLxPlaylist()),
                   focusable: _importingLx,
-                  child: FilledButton.tonalIcon(
+                  child: _windowActionButton(
+                    context,
                     onPressed: _importingLx
                         ? null
                         : () => unawaited(_importLxPlaylist()),
-                    style: _windowActionStyle(context),
                     icon: const Icon(Icons.upload_file_rounded, size: 18),
-                    label: Text(_importingLx ? _lxImportProgress ?? '导入中' : '洛雪导入'),
+                    label: _importingLx ? _lxImportProgress ?? '导入中' : '洛雪导入',
                   ),
                 ),
               ),
@@ -226,8 +276,17 @@ class _PlaylistManagementPageState
           ),
         ),
         Flexible(
-          child: playlists.isEmpty
-              ? const SingleChildScrollView(child: _EmptyManagement(compact: true))
+          child: _showingOnlineImport
+              ? OnlinePlaylistImportPage(
+                  asWindow: true,
+                  onBack: () => setState(() => _showingOnlineImport = false),
+                  onOpenDestination: (destination) =>
+                      _leaveTo(context, destination),
+                )
+              : playlists.isEmpty
+              ? const SingleChildScrollView(
+                  child: _EmptyManagement(compact: true),
+                )
               : ListView.separated(
                   padding: const EdgeInsets.fromLTRB(12, 2, 12, 16),
                   itemCount: playlists.length,
@@ -240,8 +299,7 @@ class _PlaylistManagementPageState
                         context,
                         _managementDetailLocation(playlist.id),
                       ),
-                      onRename: () =>
-                          _renamePlaylist(context, ref, playlist),
+                      onRename: () => _renamePlaylist(context, ref, playlist),
                       onUpdate: playlist.isOnlineImport
                           ? () => _updatePlaylist(playlist)
                           : null,
@@ -350,7 +408,36 @@ class _PlaylistManagementPageState
     if (_importingLx) return;
     setState(() => _importingLx = true);
     try {
-      final picked = await ref.read(lxPlaylistFilePickerProvider)();
+      LxPlaylistPickedFile? picked;
+      final browser = ref.read(storageBrowserServiceProvider);
+      if (browser.isSupported) {
+        if (!await PermissionService.hasExternalStorageWrite()) {
+          if (!mounted) return;
+          showAppToast(
+            context,
+            '无法打开内置目录，请在「设置→权限与下载」中授予存储权限',
+            type: AppToastType.warning,
+          );
+          return;
+        }
+        if (!mounted) return;
+        final path = await showStorageFolderPickerSheet(
+          context,
+          title: '选择洛雪歌单文件（.lxmc / .json）',
+          fileExtensions: const {'lxmc', 'json'},
+          service: browser,
+        );
+        if (path == null || !mounted) return;
+        final name = path.split(Platform.pathSeparator).last;
+        if (!isSupportedLxPlaylistFileName(name)) {
+          throw const LxPlaylistImportException('请选择 .lxmc 或 .json 歌单文件');
+        }
+        final bytes = await File(path).readAsBytes();
+        if (!mounted) return;
+        picked = LxPlaylistPickedFile(name: name, bytes: bytes);
+      } else {
+        picked = await ref.read(lxPlaylistFilePickerProvider)();
+      }
       if (picked == null || !mounted) return;
 
       final document = parseLxPlaylistFile(picked.bytes, fileName: picked.name);
@@ -462,28 +549,19 @@ class _PlaylistManagementPageState
     WidgetRef ref,
     LocalPlaylist playlist,
   ) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        icon: const Icon(Icons.delete_outline_rounded),
-        title: const Text('删除这个歌单？'),
-        content: Text('“${playlist.name}”会被删除，本地音乐文件和下载记录不会受到影响。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('删除'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !context.mounted) return;
-    await ref.read(localPlaylistsProvider.notifier).delete(playlist.id);
-    if (context.mounted) {
-      showAppToast(context, '歌单已删除', type: AppToastType.success);
+    try {
+      final removed = await ref
+          .read(localPlaylistsProvider.notifier)
+          .delete(playlist.id);
+      if (!context.mounted) return;
+      if (removed) {
+        showAppToast(context, '歌单已删除', type: AppToastType.success);
+      } else {
+        showAppToast(context, '歌单不存在或已删除', type: AppToastType.warning);
+      }
+    } catch (error) {
+      if (!context.mounted) return;
+      showAppToast(context, '删除歌单失败：$error', type: AppToastType.error);
     }
   }
 }
@@ -514,108 +592,65 @@ class _PlaylistManagementTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final importedSource = MusicSource.fromCode(
       playlist.originSourceCode ?? '',
     );
-    return prism.Card(
-      radius: prism.AppCorner.xl,
-      padding: const EdgeInsets.fromLTRB(10, 10, 4, 10),
-      onPressed: onOpen,
-      child: Padding(
-        padding: EdgeInsets.zero,
-        child: Row(
-          children: [
-            _PlaylistCover(playlist: playlist),
-            const SizedBox(width: 13),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    playlist.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: prism.AppTextStyle.subheadline.of(
-                      context,
-                      emphasized: true,
-                    ),
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    playlist.isOnlineImport
-                        ? '${importedSource.label}导入 · ${playlist.tracks.length} 首'
-                        : '${playlist.tracks.length} 首歌曲',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: prism.AppTextStyle.caption1.of(context),
-                  ),
-                ],
-              ),
+    final sourceLabel = playlist.isOnlineImport ? importedSource.label : '本地';
+    return SongRowLayout(
+      card: SongRowCard(
+        cover: PlaylistCover(
+          playlist: playlist,
+          size: kSongRowCoverSize,
+          radius: kSongRowCoverSize / 2,
+          placeholder: Container(
+            width: kSongRowCoverSize,
+            height: kSongRowCoverSize,
+            decoration: BoxDecoration(
+              color: scheme.secondaryContainer,
+              shape: BoxShape.circle,
             ),
-            prism.PopupAnchor(
-              targetBuilder: (open) => prism.IconButton(
-                tooltip: '歌单选项',
-                onPressed: open,
-                icon: const glyph.GlyphIcon(prism_glyphs.AppGlyphs.more),
-              ),
-              popupBuilder: (_) => prism.PopupMenu(
-                items: [
-                  if (onUpdate != null)
-                    prism.PopupMenuItem(
-                      label: updating ? '正在更新' : '更新歌单',
-                      glyph: prism_glyphs.AppGlyphs.refresh,
-                      executeImmediately: true,
-                      onPressed: updating ? null : onUpdate,
-                    ),
-                  prism.PopupMenuItem(
-                    label: '重命名',
-                    glyph: prism_glyphs.AppGlyphs.edit,
-                    executeImmediately: true,
-                    onPressed: onRename,
-                  ),
-                  prism.PopupMenuItem(
-                    label: '删除',
-                    glyph: MusicActionGlyphs.trash,
-                    executeImmediately: true,
-                    onPressed: onDelete,
-                    danger: true,
-                  ),
-                ],
-              ),
+            alignment: Alignment.center,
+            child: Icon(
+              playlist.isOnlineImport
+                  ? Icons.cloud_done_outlined
+                  : Icons.music_note_rounded,
+              color: scheme.onSecondaryContainer,
+              size: 19,
             ),
-          ],
+          ),
         ),
+        title: playlist.name,
+        subtitle: '${playlist.tracks.length} 首歌曲',
+        sourceLabel: sourceLabel,
+        onTap: onOpen,
+        semanticHint: '轻触打开歌单',
       ),
-    );
-  }
-}
-
-class _PlaylistCover extends StatelessWidget {
-  const _PlaylistCover({required this.playlist});
-
-  final LocalPlaylist playlist;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final placeholder = Container(
-      width: 58,
-      height: 58,
-      color: scheme.secondaryContainer,
-      alignment: Alignment.center,
-      child: Icon(
-        playlist.isOnlineImport
-            ? Icons.cloud_done_outlined
-            : Icons.music_note_rounded,
-        color: scheme.onSecondaryContainer,
-        size: 25,
+      trailing: SongRowActionButtons(
+        // 对外从左到右为 删除、重命名、更新歌单；参数按从右向左传入。
+        actions: [
+          if (onUpdate != null)
+            SongRowAction(
+              tooltip: updating ? '正在更新' : '更新歌单',
+              icon: glyph.GlyphIcon(prism_glyphs.AppGlyphs.refresh, size: 18),
+              onPressed: updating ? null : onUpdate,
+            ),
+          SongRowAction(
+            tooltip: '重命名',
+            icon: glyph.GlyphIcon(prism_glyphs.AppGlyphs.edit, size: 18),
+            onPressed: onRename,
+          ),
+          SongRowAction(
+            tooltip: '删除',
+            icon: glyph.GlyphIcon(
+              MusicActionGlyphs.trash,
+              size: 18,
+              color: scheme.error,
+            ),
+            onPressed: onDelete,
+          ),
+        ],
       ),
-    );
-    return PlaylistCover(
-      playlist: playlist,
-      size: 58,
-      radius: appRectRadius,
-      placeholder: placeholder,
     );
   }
 }
@@ -657,7 +692,7 @@ class _EmptyManagement extends StatelessWidget {
             '从第一个歌单开始',
             style: TextStyle(
               color: scheme.onSurface,
-              fontSize: 18,
+              fontSize: AppFontSize.title,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -667,7 +702,7 @@ class _EmptyManagement extends StatelessWidget {
             textAlign: TextAlign.center,
             style: TextStyle(
               color: scheme.onSurfaceVariant,
-              fontSize: 13,
+              fontSize: AppFontSize.body,
               height: 1.45,
             ),
           ),

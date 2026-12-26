@@ -7,6 +7,7 @@ import 'karaoke_lyrics_view.dart';
 import 'lyric_motion.dart';
 import 'player_palette.dart';
 import 'track_change_switcher.dart';
+import '../../../theme/app_typography.dart';
 
 class LyricsPanel extends ConsumerStatefulWidget {
   const LyricsPanel({
@@ -70,12 +71,15 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel> {
     } else {
       final lyricsKey = identityHashCode(vm.lyrics).toString();
       transitionKey = lyricsKey;
-      child = KaraokeLyricsView(
-        key: ValueKey('lyrics-view-$lyricsKey'),
-        lyrics: vm.lyrics,
-        showTranslation: hasExtraLyrics && showTranslation,
-        edgeFadeEnabled: widget.edgeFadeEnabled,
-        horizontalPadding: widget.horizontalPadding,
+      child = appUnscaledText(
+        context,
+        child: KaraokeLyricsView(
+          key: ValueKey('lyrics-view-$lyricsKey'),
+          lyrics: vm.lyrics,
+          showTranslation: hasExtraLyrics && showTranslation,
+          edgeFadeEnabled: widget.edgeFadeEnabled,
+          horizontalPadding: widget.horizontalPadding,
+        ),
       );
     }
     final reduceMotion = lyricMotionDisabled(context);
@@ -135,8 +139,8 @@ class _LyricStatus extends StatelessWidget {
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: playerInk(context),
-                fontSize: 16,
-                fontWeight: FontWeight.w500,
+                fontSize: AppFontSize.title,
+                fontWeight: FontWeight.w400,
               ),
             ),
             if (subtitle != null) ...[
@@ -146,8 +150,8 @@ class _LyricStatus extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: playerMuted(context),
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
+                  fontSize: AppFontSize.caption,
+                  fontWeight: FontWeight.w400,
                 ),
               ),
             ],

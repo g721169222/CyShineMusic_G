@@ -8,10 +8,13 @@ import '../../../core/music_sources/music_url_resolver.dart';
 import '../../../core/services/download_service.dart';
 import '../../../core/ui/app_toast.dart';
 import '../../../core/ui/widgets/app_confirmation_buttons.dart';
+import '../../../core/ui/widgets/app_navigation_button.dart';
 import '../../../core/ui/expressive_download_button.dart';
 import '../../music_sources/music_source_action_guard.dart';
 import '../../../core/ui/app_corner.dart';
 import '../../../core/ui/focusable_tap.dart';
+import '../../../theme/app_typography.dart';
+import '../../../theme/app_theme.dart';
 
 Future<void> showQualityPickerSheet(
   BuildContext context,
@@ -68,7 +71,7 @@ class _QualityPickerSheetState extends ConsumerState<QualityPickerSheet> {
 
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 22, vertical: 24),
-      backgroundColor: scheme.surfaceContainerHigh,
+      backgroundColor: scheme.appDialogSurface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(appRectRadius),
       ),
@@ -110,7 +113,7 @@ class _QualityPickerSheetState extends ConsumerState<QualityPickerSheet> {
                             '选择下载音质',
                             style: TextStyle(
                               color: scheme.onSurface,
-                              fontSize: 18,
+                              fontSize: AppFontSize.title,
                               fontWeight: FontWeight.w600,
                               height: 1.1,
                             ),
@@ -120,13 +123,25 @@ class _QualityPickerSheetState extends ConsumerState<QualityPickerSheet> {
                             widget.music.name,
                             style: TextStyle(
                               color: scheme.onSurfaceVariant,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w500,
+                              fontSize: AppFontSize.body,
+                              fontWeight: FontWeight.w400,
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
                         ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    TvButtonFocus(
+                      borderRadius: pillBorderRadius,
+                      onPressed: _submitting
+                          ? null
+                          : () => Navigator.of(context).maybePop(),
+                      child: AppNavigationButton.close(
+                        onPressed: _submitting
+                            ? null
+                            : () => Navigator.of(context).maybePop(),
                       ),
                     ),
                   ],
@@ -140,7 +155,7 @@ class _QualityPickerSheetState extends ConsumerState<QualityPickerSheet> {
                   ].join(' · '),
                   style: TextStyle(
                     color: scheme.onSurfaceVariant,
-                    fontSize: 13,
+                    fontSize: AppFontSize.body,
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -171,7 +186,7 @@ class _QualityPickerSheetState extends ConsumerState<QualityPickerSheet> {
                                 : scheme.onSurfaceVariant,
                             fontWeight: _selected == q.type
                                 ? FontWeight.w600
-                                : FontWeight.w500,
+                                : FontWeight.w400,
                           ),
                           onSelected: _submitting
                               ? null
@@ -196,12 +211,8 @@ class _QualityPickerSheetState extends ConsumerState<QualityPickerSheet> {
                       ExpressiveDownloadGlyph(
                         isLoading: _submitting,
                         size: 24,
-                        foregroundColor: _submitting
-                            ? scheme.primary
-                            : scheme.onPrimary,
-                        secondaryColor: _submitting
-                            ? scheme.tertiary
-                            : scheme.onPrimary,
+                        foregroundColor: scheme.onPrimary,
+                        secondaryColor: scheme.onPrimary,
                       ),
                       const SizedBox(width: 8),
                       Text(_submitting ? '准备中...' : '开始下载'),

@@ -96,6 +96,7 @@ class _ChromeIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const size = prism.TonalButtonSize.section;
+    final glass = prism.LiquidGlassScope.of(context);
     // 遥控器：顶部按钮整枚可聚焦，确认键触发；触摸仍走内层 IconButton。
     return FocusableTap(
       borderRadius: BorderRadius.circular(appRectRadius),
@@ -106,13 +107,16 @@ class _ChromeIconButton extends StatelessWidget {
       child: ExcludeFocus(
         child: prism.TonalButtonTheme(
           size: size,
+          glass: glass,
           child: prism.ElasticPress(
             child: prism.IconButton(
               onPressed: onPressed,
               tooltip: tooltip,
               style: prism.ButtonStyle.from(
                 foregroundColor: playerInk(context),
-                backgroundColor: Colors.white.withValues(alpha: 0.28),
+                backgroundColor: glass
+                    ? null
+                    : Colors.white.withValues(alpha: 0.28),
               ),
               icon: icon,
             ),

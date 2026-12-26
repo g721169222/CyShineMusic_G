@@ -19,6 +19,7 @@ import 'library_view_menu.dart';
 import 'portrait_top_nav.dart';
 import 'scrolling_page_header.dart';
 import 'settings_header_surface.dart';
+import '../../../theme/app_typography.dart';
 
 class ShellHeader extends ConsumerWidget {
   const ShellHeader({
@@ -89,7 +90,7 @@ class ShellHeader extends ConsumerWidget {
             ShellSectionHeader(
               title: '列表',
               compact: true,
-              fontSize: 22,
+              fontSize: AppFontSize.headline,
               horizontalPadding: landscape ? 40 : 14,
             ),
           Padding(
@@ -106,10 +107,12 @@ class ShellHeader extends ConsumerWidget {
         ],
       );
       if (floating) {
+        // 竖屏顶部半透明渐变已由壳层悬浮导航条统一绘制；这里再叠一层
+        // FloatingHeaderScrim 会让列表页顶部比推荐页更白、更高。列表页
+        // 与推荐页一致，只保留壳层导航条那一层渐变。
+        if (portraitNav) return header;
         return _FloatingHeaderBackdrop(
-          height:
-              top +
-              (portraitNav ? portraitTopNavExtent + 52 : kSectionHeaderExtent),
+          height: top + kSectionHeaderExtent,
           child: header,
         );
       }
@@ -129,10 +132,11 @@ class ShellHeader extends ConsumerWidget {
           ? ShellSectionHeader(
               title: headerTitle,
               compact: true,
-              fontSize: 22,
+              fontSize: AppFontSize.headline,
               horizontalPadding: contentSidePadding(context, portrait: 18),
             )
           : prism.TonalButtonTheme(
+              glass: prism.LiquidGlassScope.of(context),
               child: prism.AppBar(
                 title: Text(headerTitle),
                 titleTextStyle: prism.AppTextStyle.headline.of(context),
@@ -170,7 +174,9 @@ class ShellHeader extends ConsumerWidget {
       trailing: location == '/playlists'
           ? const PlaylistManagementMenu()
           : null,
-      fontSize: onlineCollectionDetail ? 18 : (compact ? 22 : null),
+      fontSize: onlineCollectionDetail
+          ? AppFontSize.title
+          : AppFontSize.headline,
       leading: parentLocation != null || location == '/playlists/import'
           ? AppNavigationButton.back(
               onPressed: () {
@@ -361,7 +367,7 @@ class SongsHeader extends StatelessWidget {
       overflow: TextOverflow.ellipsis,
       style: Theme.of(context).textTheme.headlineSmall?.copyWith(
         color: scheme.onSurface,
-        fontSize: 22,
+        fontSize: AppFontSize.headline,
         fontWeight: FontWeight.w600,
         height: 1.05,
       ),
@@ -417,75 +423,58 @@ class SongsHeader extends StatelessWidget {
             ),
           ),
         ),
-        // 本地歌单的排序圆形按钮：与返回按钮/选择按钮同款，放在顶栏右侧。
+        // 右上角圆形按钮组：排序、歌单管理、选择与批量模式操作按钮保持
+        // 相同的 2dp 间距与 40dp 圆形视觉尺寸，横竖屏一致。
         if (state.onOpenSort case final onOpenSort?)
-          SizedBox.square(
-            dimension: 44,
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: FocusableTap(
-                borderRadius: pillBorderRadius,
-                onTap: onOpenSort,
-                child: ExcludeFocus(
-                  child: AppHeaderIconButton(
-                    tooltip: state.sortTooltip ?? '排序',
-                    onPressed: onOpenSort,
-                    icon: Icon(
-                      Icons.sort_rounded,
-                      size: 24,
-                      color: scheme.onSurfaceVariant,
-                    ),
+          _HeaderCircleSlot(
+            child: FocusableTap(
+              borderRadius: pillBorderRadius,
+              onTap: onOpenSort,
+              child: ExcludeFocus(
+                child: AppHeaderIconButton(
+                  tooltip: state.sortTooltip ?? '排序',
+                  onPressed: onOpenSort,
+                  icon: Icon(
+                    Icons.sort_rounded,
+                    size: 24,
+                    color: scheme.onSurfaceVariant,
                   ),
                 ),
               ),
             ),
           ),
-        // 歌单管理圆形按钮：紧挨在「选择」按钮左侧，所有列表视图都可用，
-        // 打开悬浮窗口管理歌单（新建 / 导入 / 重命名 / 删除）。
         if (state.showPlaylistManagement && state.onOpenPlaylists != null)
-          SizedBox.square(
-            dimension: 44,
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: FocusableTap(
-                key: const ValueKey('songs-playlist-management'),
-                borderRadius: pillBorderRadius,
-                onTap: state.onOpenPlaylists,
-                child: ExcludeFocus(
-                  child: AppHeaderIconButton(
-                    tooltip: '歌单管理',
-                    onPressed: state.onOpenPlaylists,
-                    icon: Icon(
-                      Icons.queue_music_rounded,
-                      size: 24,
-                      color: scheme.onSurfaceVariant,
-                    ),
+          _HeaderCircleSlot(
+            child: FocusableTap(
+              key: const ValueKey('songs-playlist-management'),
+              borderRadius: pillBorderRadius,
+              onTap: state.onOpenPlaylists,
+              child: ExcludeFocus(
+                child: AppHeaderIconButton(
+                  tooltip: '歌单管理',
+                  onPressed: state.onOpenPlaylists,
+                  icon: Icon(
+                    Icons.queue_music_rounded,
+                    size: 24,
+                    color: scheme.onSurfaceVariant,
                   ),
                 ),
               ),
             ),
           ),
-        // 右上角「选择」圆形按钮：与返回按钮同款，进入批量选择。
         if (state.onEnterBatch case final onEnterBatch?)
-          Padding(
-            padding: const EdgeInsets.only(left: 8),
-            child: SizedBox.square(
-              dimension: 44,
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: FocusableTap(
-                  borderRadius: pillBorderRadius,
-                  onTap: onEnterBatch,
-                  child: ExcludeFocus(
-                    child: AppHeaderIconButton(
-                      tooltip: '选择',
-                      onPressed: onEnterBatch,
-                      icon: Icon(
-                        Icons.checklist_rounded,
-                        size: 24,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
+          _HeaderCircleSlot(
+            child: FocusableTap(
+              borderRadius: pillBorderRadius,
+              onTap: onEnterBatch,
+              child: ExcludeFocus(
+                child: AppHeaderIconButton(
+                  tooltip: '选择',
+                  onPressed: onEnterBatch,
+                  icon: Icon(
+                    Icons.checklist_rounded,
+                    size: 24,
+                    color: scheme.onSurfaceVariant,
                   ),
                 ),
               ),
@@ -544,4 +533,17 @@ class SongsHeader extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 顶栏右侧圆形按钮槽：与批量模式操作按钮同宽同高，视觉圆钮间距 2dp。
+class _HeaderCircleSlot extends StatelessWidget {
+  const _HeaderCircleSlot({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(left: 2),
+    child: SizedBox(width: 40, height: 44, child: child),
+  );
 }

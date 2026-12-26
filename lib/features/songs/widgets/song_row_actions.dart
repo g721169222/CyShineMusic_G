@@ -6,9 +6,11 @@ import '../../../core/ui/app_corner.dart';
 import '../../../core/ui/focusable_tap.dart';
 import '../../../core/ui/music_action_glyphs.dart';
 import '../../../core/ui/widgets/header_control_style.dart';
+import 'song_row_chrome.dart';
 import '../../downloads/download_progress.dart';
 
-/// 歌曲行右侧的圆形操作按钮：取代原「⋮」弹出菜单，选项直接平铺在行尾。
+/// 歌曲行右侧的圆形操作按钮：播放已移到左侧圆角矩形播放框，
+/// 这里仅保留下载 / 下一首播放 / 添加到歌单等圆形按钮。
 ///
 /// [actions] 按「从右向左」的顺序传入；[reverse] 为 true（横屏两列的右列）时
 /// 左右翻转，即与单列顺序相反。
@@ -17,19 +19,16 @@ class SongRowActionButtons extends StatelessWidget {
     super.key,
     required this.actions,
     this.reverse = false,
-    this.playFocusNode,
   });
 
-  /// 在线歌曲：从右向左依次为 播放、下载、添加到歌单。
+  /// 在线歌曲：从右向左依次为 下载、添加到歌单。
   factory SongRowActionButtons.online({
     Key? key,
-    VoidCallback? onPlay,
     VoidCallback? onDownload,
     VoidCallback? onAddToPlaylist,
     DownloadTask? downloadTask,
     bool downloaded = false,
     bool reverse = false,
-    FocusNode? playFocusNode,
   }) {
     final done = downloaded || downloadTask?.stage == DownloadStage.done;
     final busy = !done && (downloadTask?.isBusy ?? false);
@@ -44,9 +43,7 @@ class SongRowActionButtons extends StatelessWidget {
     return SongRowActionButtons(
       key: key,
       reverse: reverse,
-      playFocusNode: playFocusNode,
       actions: [
-        _action('播放', _playGlyph(), onPlay),
         _action(
           downloadTooltip,
           _glyphIcon(
@@ -63,20 +60,16 @@ class SongRowActionButtons extends StatelessWidget {
     );
   }
 
-  /// 本地歌曲：从右向左依次为 播放、下一首播放、添加到歌单。
+  /// 本地歌曲：从右向左依次为 下一首播放、添加到歌单。
   factory SongRowActionButtons.local({
     Key? key,
-    VoidCallback? onPlay,
     VoidCallback? onAddNext,
     VoidCallback? onAddToPlaylist,
     bool reverse = false,
-    FocusNode? playFocusNode,
   }) => SongRowActionButtons(
     key: key,
     reverse: reverse,
-    playFocusNode: playFocusNode,
     actions: [
-      _action('播放', _playGlyph(), onPlay),
       _action('下一首播放', _glyphIcon(MusicActionGlyphs.playNext), onAddNext),
       _action(
         '添加到歌单',
@@ -89,17 +82,12 @@ class SongRowActionButtons extends StatelessWidget {
   final List<SongRowAction> actions;
   final bool reverse;
 
-  /// 可选：给「播放」圆形按钮指定焦点节点（启动默认焦点落在首个歌曲行的播放键）。
-  final FocusNode? playFocusNode;
-
-  static const double _buttonExtent = 32;
+  static const double _buttonExtent = kSongRowActionButtonExtent;
   static const double _iconSize = 18;
-  static const double _gap = 2;
+  static const double _gap = kSongRowActionGap;
 
   static Widget _glyphIcon(glyph.Glyph data) =>
       glyph.GlyphIcon(data, size: _iconSize);
-
-  static Widget _playGlyph() => _glyphIcon(glyph.AppGlyphs.playPause(0));
 
   static SongRowAction _action(
     String tooltip,
@@ -110,17 +98,13 @@ class SongRowActionButtons extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ordered = reverse ? actions : actions.reversed.toList();
-    final playAction = actions.isEmpty ? null : actions.first;
     final children = <Widget>[];
     for (var i = 0; i < ordered.length; i++) {
       if (i > 0) children.add(const SizedBox(width: _gap));
       children.add(
         SizedBox.square(
           dimension: _buttonExtent,
-          child: _SongRowActionCircle(
-            action: ordered[i],
-            focusNode: identical(ordered[i], playAction) ? playFocusNode : null,
-          ),
+          child: _SongRowActionCircle(action: ordered[i]),
         ),
       );
     }
@@ -141,29 +125,32 @@ class SongRowAction {
 }
 
 class _SongRowActionCircle extends StatelessWidget {
-  const _SongRowActionCircle({required this.action, this.focusNode});
+  const _SongRowActionCircle({required this.action});
 
   final SongRowAction action;
-  final FocusNode? focusNode;
 
   @override
   Widget build(BuildContext context) => FocusableTap(
-    focusNode: focusNode,
     borderRadius: pillBorderRadius,
     borderPadding: 2,
     onTap: action.onPressed,
     child: ExcludeFocus(
       child: prism.TonalButtonTheme(
         size: prism.TonalButtonSize.compact,
+        glass: prism.LiquidGlassScope.of(context),
         child: prism.ElasticPress(
           enabled: action.onPressed != null,
           child: prism.IconButton(
             tooltip: action.tooltip,
             onPressed: action.onPressed,
             style: prism.ButtonStyle.from(
-              backgroundColor: capsuleControlFill(context),
+              backgroundColor: prism.LiquidGlassScope.of(context)
+                  ? null
+                  : capsuleControlFill(context),
               // 下载中/已下载等禁用态也保留圆形底，按钮轮廓不消失。
-              disabledBackgroundColor: capsuleControlFill(context),
+              disabledBackgroundColor: prism.LiquidGlassScope.of(context)
+                  ? null
+                  : capsuleControlFill(context),
               foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
               disabledForegroundColor: Theme.of(
                 context,

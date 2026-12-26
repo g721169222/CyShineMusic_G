@@ -31,38 +31,44 @@ class AppNavigationButton extends StatelessWidget {
   final bool _close;
 
   @override
-  Widget build(BuildContext context) => TvButtonFocus(
-    borderRadius: pillBorderRadius,
-    // 圆形返回/关闭按钮：任何页面（含弹窗、播放页）都直接支持遥控器选中与确认。
-    onPressed: onPressed,
-    child: Center(
-      widthFactor: 1,
-      heightFactor: 1,
-      child: prism.TonalButtonTheme(
-        size: size,
-        child: prism.ElasticPress(
-          enabled: onPressed != null,
-          child: prism.IconButton(
-            tooltip: tooltip,
-            onPressed: onPressed,
-            style: prism.ButtonStyle.from(
-              // 纯圆形返回按钮的底色与胶囊（播放全部 / 收藏）保持同一套。
-              backgroundColor: capsuleControlFill(context),
-              foregroundColor: foregroundColor,
-              disabledForegroundColor: foregroundColor?.withValues(alpha: 0.38),
-              tapTargetSize: prism.TapTargetSize.padded,
-            ),
-            icon: glyph.GlyphIcon(
-              _close
-                  ? glyph.Glyphs.close
-                  : glyph.Glyphs.backFor(prism.Theme.of(context).platform),
-              size: size.icon,
+  Widget build(BuildContext context) {
+    final glass = prism.LiquidGlassScope.of(context);
+    return TvButtonFocus(
+      borderRadius: pillBorderRadius,
+      // 圆形返回/关闭按钮：任何页面（含弹窗、播放页）都直接支持遥控器选中与确认。
+      onPressed: onPressed,
+      child: Center(
+        widthFactor: 1,
+        heightFactor: 1,
+        child: prism.TonalButtonTheme(
+          size: size,
+          glass: glass,
+          child: prism.ElasticPress(
+            enabled: onPressed != null,
+            child: prism.IconButton(
+              tooltip: tooltip,
+              onPressed: onPressed,
+              style: prism.ButtonStyle.from(
+                // 关闭按钮风格时使用最新版胶囊底色；标准/增强交给液态玻璃。
+                backgroundColor: glass ? null : capsuleControlFill(context),
+                foregroundColor: foregroundColor,
+                disabledForegroundColor: foregroundColor?.withValues(
+                  alpha: 0.38,
+                ),
+                tapTargetSize: prism.TapTargetSize.padded,
+              ),
+              icon: glyph.GlyphIcon(
+                _close
+                    ? glyph.Glyphs.close
+                    : glyph.Glyphs.backFor(prism.Theme.of(context).platform),
+                size: size.icon,
+              ),
             ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// 详情页顶部行使用的圆形图标按钮（选择 / 全选 / 加载全部 / 批量操作）：
@@ -80,29 +86,35 @@ class AppHeaderIconButton extends StatelessWidget {
   final VoidCallback? onPressed;
 
   @override
-  Widget build(BuildContext context) => TvButtonFocus(
-    borderRadius: pillBorderRadius,
-    onPressed: onPressed,
-    child: Center(
-      widthFactor: 1,
-      heightFactor: 1,
-      child: prism.TonalButtonTheme(
-        size: prism.TonalButtonSize.bar,
-        child: prism.ElasticPress(
-          enabled: onPressed != null,
-          child: prism.IconButton(
-            tooltip: tooltip,
-            onPressed: onPressed,
-            style: prism.ButtonStyle.from(
-              backgroundColor: capsuleControlFill(context),
-              // 禁用态也保留圆形底，与返回按钮始终保持同一套背景样式。
-              disabledBackgroundColor: capsuleControlFill(context),
-              tapTargetSize: prism.TapTargetSize.padded,
+  Widget build(BuildContext context) {
+    final glass = prism.LiquidGlassScope.of(context);
+    return TvButtonFocus(
+      borderRadius: pillBorderRadius,
+      onPressed: onPressed,
+      child: Center(
+        widthFactor: 1,
+        heightFactor: 1,
+        child: prism.TonalButtonTheme(
+          size: prism.TonalButtonSize.bar,
+          glass: glass,
+          child: prism.ElasticPress(
+            enabled: onPressed != null,
+            child: prism.IconButton(
+              tooltip: tooltip,
+              onPressed: onPressed,
+              style: prism.ButtonStyle.from(
+                backgroundColor: glass ? null : capsuleControlFill(context),
+                // 禁用态也保留圆形底，与返回按钮始终保持同一套背景样式。
+                disabledBackgroundColor: glass
+                    ? null
+                    : capsuleControlFill(context),
+                tapTargetSize: prism.TapTargetSize.padded,
+              ),
+              icon: icon,
             ),
-            icon: icon,
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }

@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 import 'package:prism_ui/icons/icons.dart';
 
+import '../../../core/ui/widgets/header_control_style.dart';
+
 class PlaylistManagementMenuState {
   const PlaylistManagementMenuState({
     this.owner,
@@ -28,25 +30,21 @@ class PlaylistManagementMenu extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(playlistManagementMenuProvider);
-    final scheme = Theme.of(context).colorScheme;
+    final glass = prism.LiquidGlassScope.of(context);
     return prism.TonalButtonTheme(
       size: prism.TonalButtonSize.section,
+      glass: glass,
       child: prism.PopupAnchor(
         targetBuilder: (open) => prism.IconButton(
           tooltip: '歌单管理操作',
           style: prism.ButtonStyle(
             shape: const CircleBorder(),
-            backgroundColor: WidgetStatePropertyAll(
-              scheme.brightness == Brightness.light
-                  ? Colors.white
-                  : scheme.surfaceContainerHigh,
-            ),
-            side: WidgetStatePropertyAll(
-              BorderSide(
-                color: scheme.outlineVariant.withValues(alpha: 0.55),
-                width: 0.8,
-              ),
-            ),
+            backgroundColor: glass
+                ? null
+                : WidgetStatePropertyAll(capsuleControlFill(context)),
+            side: glass
+                ? null
+                : WidgetStatePropertyAll(miniPlayerSurfaceBorder(context)),
             tapTargetSize: prism.TapTargetSize.padded,
           ),
           onPressed: state.owner == null ? null : open,

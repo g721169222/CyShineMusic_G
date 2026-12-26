@@ -42,6 +42,7 @@ import 'widgets/playlist_detail_placeholders.dart';
 import 'widgets/immersive_playlist_chrome.dart';
 import 'widgets/playlist_track_tile.dart';
 import 'widgets/playlist_wide_layout.dart';
+import '../../theme/app_typography.dart';
 
 class PlaylistDetailPage extends ConsumerStatefulWidget {
   const PlaylistDetailPage({
@@ -196,9 +197,8 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
       immersiveStatusBar: !wide,
       child: Builder(
         builder: (context) {
-          final scheme = Theme.of(context).colorScheme;
           return Scaffold(
-            backgroundColor: scheme.surface,
+            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
             bottomNavigationBar: _batchMode
                 ? PlaylistBatchDownloadBar(
                     selectedCount: selectedCount,
@@ -233,7 +233,7 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
                     filtered: filtered,
                     queue: queue,
                     selectedCount: selectedCount,
-                    twoColumn: landscape,
+                    landscapeList: landscape,
                   ),
           );
         },
@@ -243,14 +243,14 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
 
   /// 详情页固定顶部行（竖屏与横屏同一方案）：顶部行与列表页歌单切换按钮
   /// 同位置，从左到右显示圆形返回、「播放全部」胶囊、「收藏歌单」胶囊；
-  /// 下方歌曲列表采用列表页布局（汇总行 + 歌曲，横屏双列、竖屏单列）。
+  /// 下方歌曲列表采用列表页布局（汇总行 + 歌曲，横竖屏均为单列）。
   Widget _buildLandscapeBody({
     required LocalPlaylist playlist,
     required List<ResolvedPlaylistTrack> resolved,
     required List<ResolvedPlaylistTrack> filtered,
     required List<DownloadHistoryEntry> queue,
     required int selectedCount,
-    required bool twoColumn,
+    required bool landscapeList,
   }) {
     final top = MediaQuery.viewPaddingOf(context).top;
     final contentTop = top + portraitTopNavExtent + 52;
@@ -286,7 +286,7 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
                 resolved: resolved,
                 filtered: filtered,
                 queue: queue,
-                twoColumn: twoColumn,
+                landscapeList: landscapeList,
               ),
             ],
           ),
@@ -405,11 +405,10 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
     required List<ResolvedPlaylistTrack> resolved,
     required List<ResolvedPlaylistTrack> filtered,
     required List<DownloadHistoryEntry> queue,
-    bool twoColumn = false,
+    bool landscapeList = false,
   }) {
     final summarySide = contentSidePadding(context, portrait: 14);
     final listSide = contentSidePadding(context, portrait: 12);
-    final landscapeList = twoColumn;
     final listStart = landscapeList
         ? contentLeftPadding(context)
         : contentLeftPadding(context, portrait: listSide);
@@ -486,72 +485,21 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
           hasScrollBody: false,
           child: EmptySongSearch(),
         )
-      else if (twoColumn)
-        SliverPadding(
-          key: const ValueKey('playlist-tracks-sliver'),
-          padding: EdgeInsets.fromLTRB(listStart, 0, listEnd, listBottom),
-          sliver: SliverList.builder(
-            itemCount: (filtered.length + 1) ~/ 2,
-            itemBuilder: (context, row) {
-              final left = row * 2;
-              final right = left + 1;
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _buildTrackCell(left, playlist, filtered, queue),
-                      ),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: right < filtered.length
-                            ? _buildTrackCell(
-                                right,
-                                playlist,
-                                filtered,
-                                queue,
-                                reverseActions: true,
-                              )
-                            : const SizedBox.shrink(),
-                      ),
-                    ],
-                  ),
-                  if (right < filtered.length)
-                    Center(
-                      child: ConstrainedBox(
-                        constraints: CarDisplayLayout.contentConstraints(
-                          context,
-                          maxWidth: 900,
-                        ),
-                        child: const SongListDivider(),
-                      ),
-                    ),
-                ],
-              );
-            },
-          ),
-        )
       else
         SliverPadding(
           key: const ValueKey('playlist-tracks-sliver'),
           padding: EdgeInsets.fromLTRB(
-            listSide,
+            landscapeList ? listStart : listSide,
             0,
-            listSide,
-            _batchMode ? 12 : ShellBottomArea.contentPadding(context, 156),
+            landscapeList ? listEnd : listSide,
+            landscapeList
+                ? listBottom
+                : (_batchMode
+                      ? 12
+                      : ShellBottomArea.contentPadding(context, 156)),
           ),
-          sliver: SliverList.separated(
+          sliver: SliverList.builder(
             itemCount: filtered.length,
-            separatorBuilder: (_, _) => Center(
-              child: ConstrainedBox(
-                constraints: CarDisplayLayout.contentConstraints(
-                  context,
-                  maxWidth: 900,
-                ),
-                child: const SongListDivider(),
-              ),
-            ),
             itemBuilder: (context, index) =>
                 _buildTrackCell(index, playlist, filtered, queue),
           ),
@@ -563,9 +511,8 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
     int index,
     LocalPlaylist playlist,
     List<ResolvedPlaylistTrack> filtered,
-    List<DownloadHistoryEntry> queue, {
-    bool reverseActions = false,
-  }) {
+    List<DownloadHistoryEntry> queue,
+  ) {
     final item = filtered[index];
     return Center(
       child: ConstrainedBox(
@@ -590,7 +537,6 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
               ? null
               : () => showQualityPickerSheet(context, item.track.musicInfo!),
           onAddToPlaylist: () => _addTrackToPlaylist(item),
-          reverseActions: reverseActions,
         ),
       ),
     );
@@ -1279,8 +1225,8 @@ class _PlaylistTracksSummary extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: scheme.onSurfaceVariant,
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
+                fontSize: AppFontSize.caption,
+                fontWeight: FontWeight.w400,
               ),
             ),
           ),
@@ -1342,9 +1288,8 @@ class _MissingImmersivePlaylist extends StatelessWidget {
       context,
       child: Builder(
         builder: (context) {
-          final scheme = Theme.of(context).colorScheme;
           return Scaffold(
-            backgroundColor: scheme.surface,
+            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
             body: ScrollingImmersivePlaylistBody(
               child: CustomScrollView(
                 physics: const AlwaysScrollableScrollPhysics(

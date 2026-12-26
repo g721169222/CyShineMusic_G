@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import 'morphing_menu_motion.dart';
+import '../../../theme/app_theme.dart';
 
 /// A moving Material surface, with independently animated center and size.
 class MorphingMenuSurface extends StatelessWidget {
@@ -161,7 +162,7 @@ class MorphingMenuSurface extends StatelessWidget {
                       opacity: surfaceOpacity,
                       child: Material(
                         animationDuration: Duration.zero,
-                        color: scheme.surfaceContainerHigh,
+                        color: scheme.appDialogSurface,
                         surfaceTintColor: Colors.transparent,
                         elevation: 0,
                         shadowColor: scheme.shadow.withValues(alpha: 0.24),

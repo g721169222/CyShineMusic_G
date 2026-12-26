@@ -16,6 +16,7 @@ import 'discovery_prism_surface.dart';
 import 'playlist_square_grid.dart';
 import '../../../core/ui/widgets/header_control_style.dart';
 import '../../../core/ui/app_corner.dart';
+import '../../../theme/app_typography.dart';
 
 /// 推荐页首排：一张通栏榜单卡 + 右侧上下两个「全部榜单 / 全部歌单」入口。
 /// 横屏推荐页左侧被竖向迷你播放器占去两列后，传入 4 列宽度和尾部的歌单格。
@@ -210,9 +211,7 @@ class _SpotlightWideCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
     final dark = scheme.brightness == Brightness.dark;
-    final rankColors = dark
-        ? const [Color(0xFF82B1FF), Color(0xFFC6A6FF), Color(0xFFB7C0CC)]
-        : _rankColors;
+    final rankColors = dark ? _rankColorsDark : _rankColors;
     final preview = ref.watch(
       leaderboardPreviewProvider((
         source: board.source,
@@ -228,7 +227,7 @@ class _SpotlightWideCard extends ConsumerWidget {
           )),
         ) ??
         board.coverUrl;
-    final tracks = resolved.previewTracks.take(3).toList(growable: false);
+    final tracks = resolved.previewTracks.take(5).toList(growable: false);
     final path = '/discover/leaderboards/${board.source.code}/${board.boardId}';
     final radius = BorderRadius.all(Radius.circular(appRectRadius));
 
@@ -278,37 +277,10 @@ class _SpotlightWideCard extends ConsumerWidget {
                 ),
                 Expanded(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 10, 8, 8),
+                    padding: const EdgeInsets.fromLTRB(12, 6, 8, 5),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                board.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: dark
-                                      ? scheme.onSurface
-                                      : const Color(0xFF101317),
-                                  fontSize: 14,
-                                  height: 1.1,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                            Icon(
-                              Icons.chevron_right_rounded,
-                              size: 18,
-                              color: dark
-                                  ? scheme.onSurfaceVariant
-                                  : const Color(0xFF8A94A3),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
                         if (tracks.isEmpty)
                           Expanded(
                             child: Align(
@@ -322,50 +294,81 @@ class _SpotlightWideCard extends ConsumerWidget {
                                   color: dark
                                       ? scheme.onSurfaceVariant
                                       : const Color(0xFF5A6472),
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w500,
+                                  fontSize: AppFontSize.caption,
+                                  fontWeight: FontWeight.w400,
                                 ),
                               ),
                             ),
                           )
                         else
-                          for (var i = 0; i < tracks.length; i++)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 3),
-                              child: Row(
-                                children: [
-                                  SizedBox(
-                                    width: 14,
-                                    child: Text(
-                                      '${i + 1}',
-                                      style: TextStyle(
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w800,
-                                        color: rankColors[i],
-                                      ),
+                          Expanded(
+                            child: LayoutBuilder(
+                              builder: (context, constraints) => Center(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerLeft,
+                                  child: SizedBox(
+                                    width: constraints.maxWidth,
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        for (var i = 0; i < tracks.length; i++)
+                                          Padding(
+                                            padding: const EdgeInsets.only(
+                                              bottom: 2,
+                                            ),
+                                            child: Row(
+                                              children: [
+                                                SizedBox(
+                                                  width: 18,
+                                                  child: Text(
+                                                    '${i + 1}',
+                                                    style: TextStyle(
+                                                      fontSize:
+                                                          AppFontSize.body,
+                                                      height: 1.1,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                      color: rankColors[i],
+                                                    ),
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 5),
+                                                Expanded(
+                                                  child: Text(
+                                                    '${tracks[i].name} · ${tracks[i].singer}',
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: TextStyle(
+                                                      color: dark
+                                                          ? scheme.onSurface
+                                                                .withValues(
+                                                                  alpha: 0.90,
+                                                                )
+                                                          : const Color(
+                                                              0xFF1B2028,
+                                                            ),
+                                                      fontSize:
+                                                          AppFontSize.body,
+                                                      height: 1.1,
+                                                      fontWeight:
+                                                          FontWeight.w400,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                      ],
                                     ),
                                   ),
-                                  const SizedBox(width: 4),
-                                  Expanded(
-                                    child: Text(
-                                      '${tracks[i].name} · ${tracks[i].singer}',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        color: dark
-                                            ? scheme.onSurface.withValues(
-                                                alpha: 0.90,
-                                              )
-                                            : const Color(0xFF1B2028),
-                                        fontSize: 12.5,
-                                        height: 1.25,
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                    ),
-                                  ),
-                                ],
+                                ),
                               ),
                             ),
+                          ),
                       ],
                     ),
                   ),
@@ -383,6 +386,16 @@ const List<Color> _rankColors = [
   Color(0xFF2F6BFF),
   Color(0xFF8B5CF6),
   Color(0xFF3A4453),
+  Color(0xFF0EA5E9),
+  Color(0xFF64748B),
+];
+
+const List<Color> _rankColorsDark = [
+  Color(0xFF82B1FF),
+  Color(0xFFC6A6FF),
+  Color(0xFFB7C0CC),
+  Color(0xFF7DD3FC),
+  Color(0xFF94A3B8),
 ];
 
 class _SpotlightCover extends StatelessWidget {
@@ -482,9 +495,9 @@ class _AllEntryCard extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 color: labelColor,
-                                fontSize: 14,
+                                fontSize: AppFontSize.body,
                                 height: 1.1,
-                                fontWeight: FontWeight.w700,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                           ),

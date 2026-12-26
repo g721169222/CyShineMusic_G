@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/storage/base_url.dart';
 import 'settings_style.dart';
 import '../../../core/ui/app_corner.dart';
+import '../../../theme/app_typography.dart';
 
 enum BaseUrlChoice { primary, custom }
 
@@ -63,7 +64,7 @@ class BaseUrlOptionTile extends StatelessWidget {
                         color: selected
                             ? selectedOnFill(scheme)
                             : scheme.onSurface,
-                        fontSize: 15,
+                        fontSize: AppFontSize.body,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -76,7 +77,7 @@ class BaseUrlOptionTile extends StatelessWidget {
                         color: selected
                             ? selectedOnFill(scheme).withValues(alpha: 0.76)
                             : scheme.onSurfaceVariant,
-                        fontSize: 12,
+                        fontSize: AppFontSize.caption,
                         height: 1.25,
                       ),
                     ),

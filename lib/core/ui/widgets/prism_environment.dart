@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../../theme/app_theme.dart';
+import '../../../theme/liquid_glass_mode.dart';
 
 /// Supplies Prism UI library alongside the app's Material music screens.
 class PrismEnvironment extends StatelessWidget {
@@ -120,4 +121,33 @@ class _PrismStringsDelegate
       SynchronousFuture(PrismChineseStrings());
   @override
   bool shouldReload(_PrismStringsDelegate old) => false;
+}
+
+/// Hosts [prism.LiquidGlassScope] and [prism.LiquidGlassHost] for the current
+///「按钮风格」choice: 关闭 keeps the latest flat capsule backgrounds; 标准/增强
+/// turn Prism buttons and popups back into liquid glass.
+class PrismLiquidGlassLayer extends StatelessWidget {
+  const PrismLiquidGlassLayer({
+    super.key,
+    required this.mode,
+    required this.child,
+  });
+
+  final LiquidGlassMode mode;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = mode != LiquidGlassMode.none;
+    return prism.LiquidGlassScope(
+      enabled: enabled,
+      quality: mode == LiquidGlassMode.ultra
+          ? prism.LiquidGlassQuality.ultra
+          : prism.LiquidGlassQuality.standard,
+      child: prism.TonalButtonTheme(
+        glass: enabled,
+        child: prism.LiquidGlassHost(enabled: enabled, child: child),
+      ),
+    );
+  }
 }

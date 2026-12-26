@@ -7,6 +7,7 @@ import '../../../core/ui/configurable_m3e_progress.dart';
 import '../../../core/ui/app_sheet.dart';
 import '../download_progress.dart';
 import '../../../core/ui/app_corner.dart';
+import '../../../theme/app_typography.dart';
 
 Future<void> showBatchDownloadTasksSheet(BuildContext context) {
   return showAppSheet<void>(
@@ -122,18 +123,27 @@ class _BatchTaskCard extends ConsumerWidget {
                 ),
               ),
               const SizedBox(width: 12),
-              Text(status, style: TextStyle(color: tone, fontSize: 12)),
+              Text(
+                status,
+                style: TextStyle(color: tone, fontSize: AppFontSize.caption),
+              ),
             ],
           ),
           const SizedBox(height: 6),
           SelectableText(
             'ID: ${task.id}',
-            style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
+            style: TextStyle(
+              color: scheme.onSurfaceVariant,
+              fontSize: AppFontSize.caption,
+            ),
           ),
           const SizedBox(height: 4),
           Text(
             '$created · ${task.quality.label} · 共 ${task.totalCount} 首',
-            style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
+            style: TextStyle(
+              color: scheme.onSurfaceVariant,
+              fontSize: AppFontSize.caption,
+            ),
           ),
           const SizedBox(height: 16),
           ConfigurableLinearProgressIndicatorM3E(
@@ -152,7 +162,10 @@ class _BatchTaskCard extends ConsumerWidget {
               '待下 ${task.pendingCount}',
               if (task.skippedCount > 0) '跳过 ${task.skippedCount}',
             ].join(' · '),
-            style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
+            style: TextStyle(
+              color: scheme.onSurfaceVariant,
+              fontSize: AppFontSize.caption,
+            ),
           ),
           if (active.isNotEmpty) ...[
             const SizedBox(height: 6),
@@ -160,7 +173,10 @@ class _BatchTaskCard extends ConsumerWidget {
               active.map((song) => song.name).join('、'),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
+              style: TextStyle(
+                color: scheme.onSurfaceVariant,
+                fontSize: AppFontSize.caption,
+              ),
             ),
           ],
           if (lastError != null) ...[
@@ -169,7 +185,10 @@ class _BatchTaskCard extends ConsumerWidget {
               '${lastError.music.name}：${lastError.error}',
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: scheme.error, fontSize: 12),
+              style: TextStyle(
+                color: scheme.error,
+                fontSize: AppFontSize.caption,
+              ),
             ),
           ],
           const SizedBox(height: 12),

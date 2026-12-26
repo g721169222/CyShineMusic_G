@@ -6,6 +6,7 @@ import '../../../core/ui/app_corner.dart';
 import '../../../core/ui/focusable_tap.dart';
 import '../../../core/ui/widgets/app_navigation_button.dart';
 import '../songs_toolbar_state.dart';
+import '../../../theme/app_typography.dart';
 
 /// 歌曲排序：与「选择下载音质」一致的居中悬浮窗口（不再从底部半屏弹出）。
 Future<void> showSongsSortSheet({
@@ -101,7 +102,7 @@ class _SongsSortSheetState extends State<_SongsSortSheet> {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: scheme.onSurface,
-                        fontSize: 18,
+                        fontSize: AppFontSize.title,
                         fontWeight: FontWeight.w600,
                         height: 1.1,
                       ),
@@ -111,8 +112,8 @@ class _SongsSortSheetState extends State<_SongsSortSheet> {
                       '选择后立即应用',
                       style: TextStyle(
                         color: scheme.onSurfaceVariant,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
+                        fontSize: AppFontSize.body,
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
                   ],

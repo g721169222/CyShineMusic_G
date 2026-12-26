@@ -259,7 +259,7 @@ final leaderboardPreviewProvider =
         (item) => item.boardId == key.boardId,
         orElse: () => throw StateError('排行榜不存在'),
       );
-      return ref.watch(musicApiProvider).getLeaderboardPreview(board);
+      return ref.watch(musicApiProvider).getLeaderboardPreview(board, limit: 5);
     });
 
 class OnlinePlaylistKey {

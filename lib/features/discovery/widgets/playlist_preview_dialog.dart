@@ -11,6 +11,7 @@ import '../discovery_controller.dart';
 import 'discovery_helpers.dart';
 import 'discovery_playlist_cover.dart';
 import '../../../core/ui/app_corner.dart';
+import '../../../theme/app_typography.dart';
 
 class PlaylistPreviewDialog extends ConsumerWidget {
   const PlaylistPreviewDialog({super.key, required this.summary, this.origin});
@@ -67,9 +68,9 @@ class PlaylistPreviewDialog extends ConsumerWidget {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: scheme.onSurface,
-                            fontSize: 17,
+                            fontSize: AppFontSize.title,
                             height: 1.2,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w600,
                             letterSpacing: 0,
                           ),
                         ),
@@ -80,9 +81,9 @@ class PlaylistPreviewDialog extends ConsumerWidget {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: scheme.onSurfaceVariant,
-                            fontSize: 12,
+                            fontSize: AppFontSize.caption,
                             height: 1.25,
-                            fontWeight: FontWeight.w500,
+                            fontWeight: FontWeight.w400,
                           ),
                         ),
                       ],
@@ -105,7 +106,7 @@ class PlaylistPreviewDialog extends ConsumerWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: scheme.onSurfaceVariant,
-                      fontSize: 12.5,
+                      fontSize: AppFontSize.caption,
                       height: 1.45,
                     ),
                   ),
@@ -162,7 +163,7 @@ class PlaylistPreviewDialog extends ConsumerWidget {
                             '${index + 1}',
                             style: TextStyle(
                               color: scheme.onSurfaceVariant,
-                              fontSize: 12,
+                              fontSize: AppFontSize.caption,
                             ),
                           ),
                         ),

@@ -14,6 +14,7 @@ import '../shell_navigation.dart';
 import '../shell_route_utils.dart';
 import 'scrolling_page_header.dart';
 import '../../../core/ui/app_corner.dart';
+import '../../../theme/app_typography.dart';
 
 /// 顶部文字导航：平台切换按钮 + 「推荐 / 列表 / 搜索 / 设置」四个文字按钮。
 ///
@@ -362,8 +363,8 @@ class _PortraitTabButton extends StatelessWidget {
                   : const Duration(milliseconds: 180),
               curve: Curves.easeOutCubic,
               style: TextStyle(
-                fontSize: selected ? 22 : 16,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                fontSize: selected ? AppFontSize.headline : AppFontSize.title,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
                 height: 1.05,
                 color: selected ? scheme.onSurface : scheme.onSurfaceVariant,
               ),

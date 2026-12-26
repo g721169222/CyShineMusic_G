@@ -3,11 +3,13 @@ import 'package:flutter/material.dart';
 import '../../../core/ui/app_corner.dart';
 import '../../../core/ui/content_padding.dart';
 import '../../../core/ui/focusable_tap.dart';
+import '../../../core/ui/widgets/app_glass_surface.dart';
 import '../../../core/ui/widgets/app_navigation_button.dart';
 import '../../../core/ui/widgets/batch_selection_button.dart';
 import '../../../core/ui/widgets/header_control_style.dart';
 import '../../shell/widgets/portrait_top_nav.dart';
 import '../../shell/widgets/scrolling_page_header.dart';
+import '../../../theme/app_typography.dart';
 
 /// 歌单/榜单/艺人/专辑详情页顶部浮动行（与列表页歌单切换按钮同一位置）：
 /// 依次从左到右显示圆形返回按钮、「播放全部」胶囊、「收藏歌单/榜单」胶囊。
@@ -54,7 +56,7 @@ class PlaylistDetailLandscapeHeader extends StatelessWidget {
   final VoidCallback? onFavorite;
   final Widget? trailing;
 
-  static const double capsuleFontSize = 14;
+  static const double capsuleFontSize = AppFontSize.body;
   static const double capsuleHorizontalPadding = 12;
   static const double capsuleHeight = 40;
 
@@ -97,7 +99,7 @@ class PlaylistDetailLandscapeHeader extends StatelessWidget {
                 maxLines: 1,
                 style: TextStyle(
                   color: scheme.onSurface,
-                  fontSize: 20,
+                  fontSize: AppFontSize.headline,
                   fontWeight: FontWeight.w600,
                   height: 1.05,
                 ),
@@ -172,7 +174,7 @@ class PlaylistDetailLandscapeHeader extends StatelessWidget {
     }
     return FloatingHeaderScrim(
       height: top + portraitTopNavExtent + 52,
-      backgroundColor: scheme.surface,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       child: Column(
         children: [
           SizedBox(height: top + portraitTopNavExtent),
@@ -211,42 +213,47 @@ class _DetailCapsule extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    // 播放全部与收藏胶囊统一使用同一套胶囊背景/描边/前景色。
+    final glass = appLiquidGlassEnabled(context);
+    // 播放全部与收藏胶囊统一跟随「按钮风格」：关闭=白底细描边，标准/增强=液态玻璃。
     final foreground = scheme.onSurface;
-    return Semantics(
-      button: true,
-      enabled: !disabled,
-      child: Material(
-        color: capsuleControlFill(context),
+    Widget capsule = Material(
+      color: glass ? Colors.transparent : capsuleControlFill(context),
+      borderRadius: pillBorderRadius,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        canRequestFocus: false,
+        onTap: disabled ? null : onTap,
         borderRadius: pillBorderRadius,
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          canRequestFocus: false,
-          onTap: disabled ? null : onTap,
-          borderRadius: pillBorderRadius,
-          child: Container(
-            width: width,
-            height: PlaylistDetailLandscapeHeader.capsuleHeight,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              borderRadius: pillBorderRadius,
-              border: Border.fromBorderSide(miniPlayerSurfaceBorder(context)),
-            ),
-            child: Text(
-              label,
-              maxLines: 1,
-              style: TextStyle(
-                color: disabled
-                    ? foreground.withValues(alpha: 0.42)
-                    : foreground,
-                fontSize: PlaylistDetailLandscapeHeader.capsuleFontSize,
-                fontWeight: FontWeight.w600,
-                height: 1.1,
-              ),
+        child: Container(
+          width: width,
+          height: PlaylistDetailLandscapeHeader.capsuleHeight,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: pillBorderRadius,
+            border: glass
+                ? null
+                : Border.fromBorderSide(miniPlayerSurfaceBorder(context)),
+          ),
+          child: Text(
+            label,
+            maxLines: 1,
+            style: TextStyle(
+              color: disabled ? foreground.withValues(alpha: 0.42) : foreground,
+              fontSize: PlaylistDetailLandscapeHeader.capsuleFontSize,
+              fontWeight: FontWeight.w600,
+              height: 1.1,
             ),
           ),
         ),
       ),
     );
+    if (glass) {
+      capsule = appLiveGlassSurface(
+        context,
+        borderRadius: pillBorderRadius,
+        child: capsule,
+      );
+    }
+    return Semantics(button: true, enabled: !disabled, child: capsule);
   }
 }

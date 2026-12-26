@@ -8,6 +8,7 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../../core/models/search_category.dart';
 import '../../../core/storage/settings_store.dart';
+import '../../../core/ui/widgets/app_glass_surface.dart';
 import '../../../core/ui/widgets/header_control_style.dart';
 import '../../../theme/app_motion.dart';
 import '../../discovery/discovery_controller.dart';
@@ -15,6 +16,7 @@ import '../search_controller.dart';
 import '../search_history_store.dart';
 import 'platform_identity.dart';
 import '../../../core/ui/app_corner.dart';
+import '../../../theme/app_typography.dart';
 
 class SearchPlatformMenu extends ConsumerWidget {
   const SearchPlatformMenu({super.key});
@@ -47,6 +49,11 @@ class SearchPlatformMenu extends ConsumerWidget {
     }
 
     final selectedLabel = selected.fullName;
+    // 平台切换按钮字号 18；固定按 3 个汉字预留宽度，
+    // QQ/网易/酷我/酷狗/咪咕切换时按钮宽度保持稳定。
+    final labelWidth = MediaQuery.textScalerOf(
+      context,
+    ).scale(AppFontSize.title * 3);
     return Semantics(
       button: true,
       label: '平台：$selectedLabel',
@@ -70,6 +77,7 @@ class SearchPlatformMenu extends ConsumerWidget {
           child: ExcludeFocus(
             child: prism.TonalButtonTheme(
               size: prism.TonalButtonSize.bar,
+              glass: prism.LiquidGlassScope.of(context),
               child: prism.ElasticPress(
                 child: prism.IconButton(
                   tooltip: '平台：$selectedLabel',
@@ -104,17 +112,14 @@ class SearchPlatformMenu extends ConsumerWidget {
                           ),
                         ),
                         const SizedBox(width: 8),
-                        // 与导航条其他非高亮文字同字号（16）；固定宽度按三个
-                        // 16 号汉字预留，QQ/网易/酷我/酷狗/咪咕都能完整显示，
-                        // 短名切换时导航条不抖动。
                         SizedBox(
-                          width: MediaQuery.textScalerOf(context).scale(48),
+                          width: labelWidth,
                           child: Text(
                             selected.shortName,
                             textAlign: TextAlign.center,
                             maxLines: 1,
                             style: const TextStyle(
-                              fontSize: 16,
+                              fontSize: AppFontSize.title,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -173,43 +178,68 @@ class SearchCategoryTabs extends ConsumerWidget {
                   child: Semantics(
                     selected: category == selected,
                     button: true,
-                    child: AnimatedContainer(
-                      duration: MediaQuery.disableAnimationsOf(context)
-                          ? Duration.zero
-                          : AppMotion.short,
-                      decoration: BoxDecoration(
-                        color: category == selected
-                            ? scheme.secondaryContainer
-                            : scheme.surfaceContainerHigh,
-                        borderRadius: BorderRadius.circular(kPillCornerRadius),
-                      ),
-                      child: Material(
-                        color: Colors.transparent,
-                        borderRadius: BorderRadius.circular(kPillCornerRadius),
-                        clipBehavior: Clip.antiAlias,
-                        child: InkWell(
-                          onTap: () => ref
-                              .read(searchControllerProvider.notifier)
-                              .setCategory(category),
-                          child: SizedBox(
-                            height: 32,
-                            child: Center(
-                              child: Text(
-                                category.label,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: category == selected
-                                      ? FontWeight.w600
-                                      : FontWeight.w500,
-                                  color: category == selected
-                                      ? scheme.onSecondaryContainer
-                                      : scheme.onSurfaceVariant,
+                    child: Builder(
+                      builder: (context) {
+                        final glass = appLiquidGlassEnabled(context);
+                        final chip = AnimatedContainer(
+                          duration: MediaQuery.disableAnimationsOf(context)
+                              ? Duration.zero
+                              : AppMotion.short,
+                          decoration: BoxDecoration(
+                            color: glass
+                                ? Colors.transparent
+                                : _searchChipFill(
+                                    context,
+                                    selected: category == selected,
+                                  ),
+                            border: glass
+                                ? null
+                                : category == selected
+                                ? Border.fromBorderSide(
+                                    miniPlayerSurfaceBorder(context),
+                                  )
+                                : null,
+                            borderRadius: BorderRadius.circular(
+                              kPillCornerRadius,
+                            ),
+                          ),
+                          child: Material(
+                            color: Colors.transparent,
+                            borderRadius: BorderRadius.circular(
+                              kPillCornerRadius,
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: InkWell(
+                              onTap: () => ref
+                                  .read(searchControllerProvider.notifier)
+                                  .setCategory(category),
+                              child: SizedBox(
+                                height: 32,
+                                child: Center(
+                                  child: Text(
+                                    category.label,
+                                    style: TextStyle(
+                                      fontSize: AppFontSize.body,
+                                      fontWeight: category == selected
+                                          ? FontWeight.w600
+                                          : FontWeight.w400,
+                                      color: category == selected
+                                          ? scheme.onSurface
+                                          : scheme.onSurfaceVariant,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                      ),
+                        );
+                        if (!glass) return chip;
+                        return appLiveGlassSurface(
+                          context,
+                          borderRadius: pillBorderRadius,
+                          child: chip,
+                        );
+                      },
                     ),
                   ),
                 ),
@@ -221,8 +251,8 @@ class SearchCategoryTabs extends ConsumerWidget {
   }
 }
 
-/// 搜索页分类标签上方一行：常驻显示。左侧「搜索记录」用「分类」的选中样式；
-/// 右侧按分类标签的未选中样式依次显示最近 4 条搜索记录（无记录时只显示「搜索记录」）。
+/// 搜索页分类标签上方一行：常驻显示。左侧「历史」用「分类」的选中样式；
+/// 右侧按分类标签的未选中样式依次显示最近 4 条搜索记录（无记录时只显示「历史」）。
 class SearchHistoryRow extends ConsumerWidget {
   const SearchHistoryRow({super.key, required this.onSelected});
 
@@ -243,7 +273,7 @@ class SearchHistoryRow extends ConsumerWidget {
           const Expanded(
             child: Padding(
               padding: EdgeInsets.symmetric(horizontal: 2),
-              child: _SearchChip(label: '搜索记录', selected: true),
+              child: _SearchChip(label: '历史', selected: true),
             ),
           ),
           for (var i = 0; i < _slotCount; i++)
@@ -265,7 +295,16 @@ class SearchHistoryRow extends ConsumerWidget {
   }
 }
 
-/// 与分类标签同一套外观的胶囊：选中态淡紫底 + 深字，未选中灰底 + 次要字色。
+/// 搜索页胶囊的高亮态与平台切换按钮一致：同款表面底色、描边与主文字色；
+/// 未选中态使用更低对比的浅灰/深灰底。
+Color _searchChipFill(BuildContext context, {required bool selected}) {
+  final scheme = Theme.of(context).colorScheme;
+  if (selected) return capsuleControlFill(context);
+  final dark = scheme.brightness == Brightness.dark;
+  return scheme.surfaceContainerHighest.withValues(alpha: dark ? 0.55 : 0.78);
+}
+
+/// 与分类标签同一套外观的胶囊：选中态与平台切换按钮一致，未选中弱化底色。
 class _SearchChip extends StatelessWidget {
   const _SearchChip({required this.label, required this.selected, this.onTap});
 
@@ -276,14 +315,20 @@ class _SearchChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final chip = AnimatedContainer(
+    final glass = appLiquidGlassEnabled(context);
+    Widget chip = AnimatedContainer(
       duration: MediaQuery.disableAnimationsOf(context)
           ? Duration.zero
           : AppMotion.short,
       decoration: BoxDecoration(
-        color: selected
-            ? scheme.secondaryContainer
-            : scheme.surfaceContainerHigh,
+        color: glass
+            ? Colors.transparent
+            : _searchChipFill(context, selected: selected),
+        border: glass
+            ? null
+            : selected
+            ? Border.fromBorderSide(miniPlayerSurfaceBorder(context))
+            : null,
         borderRadius: BorderRadius.circular(kPillCornerRadius),
       ),
       child: Material(
@@ -302,10 +347,10 @@ class _SearchChip extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                    fontSize: AppFontSize.body,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
                     color: selected
-                        ? scheme.onSecondaryContainer
+                        ? scheme.onSurface
                         : scheme.onSurfaceVariant,
                   ),
                 ),
@@ -315,6 +360,13 @@ class _SearchChip extends StatelessWidget {
         ),
       ),
     );
+    if (glass) {
+      chip = appLiveGlassSurface(
+        context,
+        borderRadius: pillBorderRadius,
+        child: chip,
+      );
+    }
     final tap = onTap;
     if (tap == null) return chip;
     // 电视：遥控器方向键选中搜索记录、确认键直接按该关键词搜索。

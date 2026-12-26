@@ -8,6 +8,7 @@ import 'settings_menu.dart';
 
 /// 预置主题色的显示名称；旧配置或同步来的其他颜色回退为十六进制。
 const Map<int, String> _kThemeColorLabels = {
+  0xFF3482FF: '蓝色',
   0xFF007AFF: '蓝色',
   0xFFCB30E0: '紫色',
   0xFFFF2D55: '玫红',

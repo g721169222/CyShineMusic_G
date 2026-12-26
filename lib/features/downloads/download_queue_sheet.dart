@@ -8,6 +8,7 @@ import '../../core/ui/app_sheet.dart';
 import '../../theme/app_motion.dart';
 import 'download_progress.dart';
 import '../../core/ui/app_corner.dart';
+import '../../theme/app_typography.dart';
 
 Future<void> showDownloadQueueSheet(BuildContext context) {
   return showAppSheet<void>(
@@ -150,7 +151,7 @@ class _DownloadTaskTile extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: scheme.onSurfaceVariant,
-                        fontSize: 12,
+                        fontSize: AppFontSize.caption,
                       ),
                     ),
                   ],
@@ -161,7 +162,7 @@ class _DownloadTaskTile extends StatelessWidget {
                 _statusText(task),
                 style: TextStyle(
                   color: tone,
-                  fontSize: 12,
+                  fontSize: AppFontSize.caption,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -200,7 +201,7 @@ class _DownloadTaskTile extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: scheme.onSurfaceVariant,
-                    fontSize: 12,
+                    fontSize: AppFontSize.caption,
                   ),
                 ),
               ),
@@ -209,7 +210,7 @@ class _DownloadTaskTile extends StatelessWidget {
                   '${_fmt(task.received)} / ${_fmt(task.total!)}',
                   style: TextStyle(
                     color: scheme.onSurfaceVariant,
-                    fontSize: 12,
+                    fontSize: AppFontSize.caption,
                   ),
                 ),
             ],

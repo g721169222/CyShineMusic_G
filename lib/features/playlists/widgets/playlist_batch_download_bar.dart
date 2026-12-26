@@ -4,6 +4,7 @@ import 'package:prism_ui/icons/icons.dart' as prism_glyph;
 
 import '../../../core/ui/music_action_glyphs.dart';
 import '../../../theme/app_motion.dart';
+import '../../../theme/app_typography.dart';
 
 class PlaylistBatchDownloadBar extends StatelessWidget {
   const PlaylistBatchDownloadBar({
@@ -133,8 +134,8 @@ class _PlaylistBatchAction extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: color,
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w500,
+                    fontSize: AppFontSize.caption,
+                    fontWeight: FontWeight.w400,
                   ),
                 ),
               ],

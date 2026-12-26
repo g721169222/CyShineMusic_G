@@ -11,7 +11,9 @@ import '../player_transition.dart';
 import '../../../core/ui/app_corner.dart';
 import '../../../core/ui/discovery_focus.dart';
 import '../../../core/ui/focusable_tap.dart';
+import '../../../core/ui/widgets/app_glass_surface.dart';
 import '../../../core/ui/widgets/header_control_style.dart';
+import '../../../theme/app_typography.dart';
 
 /// 竖屏底部的迷你播放器卡片：沿用横屏竖向迷你播放器的圆角卡片风格
 /// （表面色背景、细描边），从左到右为专辑图、歌名/歌手/进度条、
@@ -120,35 +122,59 @@ class PortraitMiniPlayerCard extends ConsumerWidget {
       BorderSide? side,
     }) {
       final enabled = onTap != null;
+      final glass = appLiquidGlassEnabled(context);
+      Widget button = Material(
+        color: glass
+            ? Colors.transparent
+            : enabled
+            ? (color ?? scheme.onSurface.withValues(alpha: 0.10))
+            : (color ??
+                  scheme.onSurface
+                      .withValues(alpha: 0.05)
+                      .withValues(alpha: 0.35)),
+        shape: CircleBorder(
+          side: glass ? BorderSide.none : (side ?? BorderSide.none),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const CircleBorder(),
+          child: SizedBox.square(
+            dimension: size,
+            child: Center(child: child),
+          ),
+        ),
+      );
+      if (glass) {
+        button = appLiveGlassSurface(
+          context,
+          borderRadius: BorderRadius.circular(size / 2),
+          child: button,
+        );
+      }
       // 圆形控制按钮：遥控器选中画圆形高亮框，确认键触发；
+      // 左右键在上一首/播放暂停/下一首之间顺序移动，行首/行尾不向外逃逸，
       // 下键留在当前按钮上，焦点不能飞出迷你播放器控制区。
+      final targets = <LogicalKeyboardKey, FocusNode>{
+        LogicalKeyboardKey.arrowDown: focusNode,
+      };
+      if (identical(focusNode, portraitMiniPrevFocus)) {
+        targets[LogicalKeyboardKey.arrowLeft] = portraitMiniPrevFocus;
+        targets[LogicalKeyboardKey.arrowRight] = portraitMiniPlayFocus;
+      } else if (identical(focusNode, portraitMiniPlayFocus)) {
+        targets[LogicalKeyboardKey.arrowLeft] = portraitMiniPrevFocus;
+        targets[LogicalKeyboardKey.arrowRight] = portraitMiniNextFocus;
+      } else if (identical(focusNode, portraitMiniNextFocus)) {
+        targets[LogicalKeyboardKey.arrowLeft] = portraitMiniPlayFocus;
+        targets[LogicalKeyboardKey.arrowRight] = portraitMiniNextFocus;
+      }
       return TvButtonFocus(
         onPressed: onTap,
         focusNode: focusNode,
-        focusTargets: {LogicalKeyboardKey.arrowDown: focusNode},
+        focusTargets: targets,
         borderRadius: BorderRadius.circular(size),
         borderPadding: 2,
-        child: Tooltip(
-          message: tooltip,
-          child: Material(
-            color: enabled
-                ? (color ?? scheme.onSurface.withValues(alpha: 0.10))
-                : (color ??
-                      scheme.onSurface
-                          .withValues(alpha: 0.05)
-                          .withValues(alpha: 0.35)),
-            shape: CircleBorder(side: side ?? BorderSide.none),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: onTap,
-              customBorder: const CircleBorder(),
-              child: SizedBox.square(
-                dimension: size,
-                child: Center(child: child),
-              ),
-            ),
-          ),
-        ),
+        child: Tooltip(message: tooltip, child: button),
       );
     }
 
@@ -167,8 +193,8 @@ class PortraitMiniPlayerCard extends ConsumerWidget {
               color: track == null
                   ? scheme.onSurfaceVariant.withValues(alpha: 0.72)
                   : scheme.onSurface,
-              fontSize: compact ? 13 : 14.5,
-              fontWeight: FontWeight.w700,
+              fontSize: AppFontSize.body,
+              fontWeight: FontWeight.w600,
               height: 1.2,
             ),
           ),
@@ -181,8 +207,8 @@ class PortraitMiniPlayerCard extends ConsumerWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: scheme.onSurfaceVariant,
-              fontSize: compact ? 10.5 : 11.5,
-              fontWeight: FontWeight.w500,
+              fontSize: AppFontSize.caption,
+              fontWeight: FontWeight.w400,
               height: 1.2,
             ),
           ),
@@ -192,72 +218,80 @@ class PortraitMiniPlayerCard extends ConsumerWidget {
       ),
     );
 
-    final card = Container(
-      width: width,
-      height: height,
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(appRectRadius),
-        border: Border.all(
-          color: scheme.outlineVariant.withValues(alpha: 0.32),
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(8, 5, 8, 5),
-        child: Row(
-          children: [
-            cover,
-            SizedBox(width: compact ? 8 : 10),
-            Expanded(child: labels),
-            const SizedBox(width: 5),
-            circleButton(
-              size: skipSize,
-              tooltip: '上一首',
-              focusNode: portraitMiniPrevFocus,
-              onTap: canControl && vm.canPrev ? controller.playPrevious : null,
-              child: Icon(
-                Icons.skip_previous_rounded,
-                size: compact ? 18 : 20,
-                color: scheme.onSurface.withValues(
-                  alpha: canControl && vm.canPrev ? 0.9 : 0.35,
-                ),
+    final body = Padding(
+      padding: const EdgeInsets.fromLTRB(8, 5, 8, 5),
+      child: Row(
+        children: [
+          cover,
+          SizedBox(width: compact ? 8 : 10),
+          Expanded(child: labels),
+          const SizedBox(width: 5),
+          circleButton(
+            size: skipSize,
+            tooltip: '上一首',
+            focusNode: portraitMiniPrevFocus,
+            onTap: canControl && vm.canPrev ? controller.playPrevious : null,
+            color: capsuleControlFill(context),
+            side: miniPlayerSurfaceBorder(context),
+            child: Icon(
+              Icons.skip_previous_rounded,
+              size: compact ? 18 : 20,
+              color: scheme.onSurface.withValues(
+                alpha: canControl && vm.canPrev ? 0.9 : 0.35,
               ),
             ),
-            SizedBox(width: compact ? 3 : 4),
-            circleButton(
-              size: playSize,
-              tooltip: vm.ended
-                  ? '重播'
-                  : vm.playing
-                  ? '暂停'
-                  : '播放',
-              focusNode: portraitMiniPlayFocus,
-              // 与「收藏歌单」胶囊一致的背景与描边。
-              color: capsuleControlFill(context),
-              side: miniPlayerSurfaceBorder(context),
-              onTap: canControl
-                  ? (vm.ended ? controller.replay : controller.toggle)
-                  : null,
-              child: playIcon,
-            ),
-            SizedBox(width: compact ? 3 : 4),
-            circleButton(
-              size: skipSize,
-              tooltip: '下一首',
-              focusNode: portraitMiniNextFocus,
-              onTap: canControl && vm.canNext ? controller.playNext : null,
-              child: Icon(
-                Icons.skip_next_rounded,
-                size: compact ? 18 : 20,
-                color: scheme.onSurface.withValues(
-                  alpha: canControl && vm.canNext ? 0.9 : 0.35,
-                ),
+          ),
+          SizedBox(width: compact ? 3 : 4),
+          circleButton(
+            size: playSize,
+            tooltip: vm.ended
+                ? '重播'
+                : vm.playing
+                ? '暂停'
+                : '播放',
+            focusNode: portraitMiniPlayFocus,
+            onTap: canControl
+                ? (vm.ended ? controller.replay : controller.toggle)
+                : null,
+            color: capsuleControlFill(context),
+            side: miniPlayerSurfaceBorder(context),
+            child: playIcon,
+          ),
+          SizedBox(width: compact ? 3 : 4),
+          circleButton(
+            size: skipSize,
+            tooltip: '下一首',
+            focusNode: portraitMiniNextFocus,
+            onTap: canControl && vm.canNext ? controller.playNext : null,
+            color: capsuleControlFill(context),
+            side: miniPlayerSurfaceBorder(context),
+            child: Icon(
+              Icons.skip_next_rounded,
+              size: compact ? 18 : 20,
+              color: scheme.onSurface.withValues(
+                alpha: canControl && vm.canNext ? 0.9 : 0.35,
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
+    final card = appLiquidGlassEnabled(context)
+        ? appLiveGlassSurface(
+            context,
+            borderRadius: BorderRadius.circular(appRectRadius),
+            child: SizedBox(width: width, height: height, child: body),
+          )
+        : Container(
+            width: width,
+            height: height,
+            decoration: BoxDecoration(
+              color: miniPlayerSurfaceFill(context),
+              borderRadius: BorderRadius.circular(appRectRadius),
+              border: Border.fromBorderSide(miniPlayerSurfaceBorder(context)),
+            ),
+            child: body,
+          );
 
     final transition = PlayerTransitionScope.maybeOf(context);
     return RepaintBoundary(

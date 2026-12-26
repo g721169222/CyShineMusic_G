@@ -117,6 +117,9 @@ mixin CardRouteMixin<T> on ModalRoute<T> {
 
   Color settledFillOf(Color surface) => surface;
 
+  /// 页面移动时卡片下铺的底色；设置子页面可改为透明以透出自适应背景。
+  Color surfaceFillOf(Color surface) => surface;
+
   @protected
   SpringDescription get openSpring => _pushSpring;
 
@@ -373,6 +376,7 @@ mixin CardRouteMixin<T> on ModalRoute<T> {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
+    final surface = SurfaceLevel.page.colorOf(ColorScheme.of(context));
     return _CardTransition(
       animation: kAlwaysCompleteAnimation,
       secondaryAnimation: secondaryAnimation,
@@ -380,6 +384,7 @@ mixin CardRouteMixin<T> on ModalRoute<T> {
       coveringOverdrag: _coveringOverdrag,
       radius: cardRadiusOf(context),
       settledFill: Colors.transparent,
+      surfaceFill: surfaceFillOf(surface),
       receding: _coveredByZoom,
       child: _snapshotWhileMoving(context, child),
     );
@@ -392,15 +397,15 @@ mixin CardRouteMixin<T> on ModalRoute<T> {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
+    final surface = SurfaceLevel.page.colorOf(ColorScheme.of(context));
     final transition = _CardTransition(
       animation: animation,
       secondaryAnimation: secondaryAnimation,
       overdrag: _overdrag,
       coveringOverdrag: _coveringOverdrag,
       radius: cardRadiusOf(context),
-      settledFill: settledFillOf(
-        SurfaceLevel.page.colorOf(ColorScheme.of(context)),
-      ),
+      settledFill: settledFillOf(surface),
+      surfaceFill: surfaceFillOf(surface),
       receding: _coveredByZoom,
       child: _snapshotWhileMoving(context, child),
     );
@@ -418,6 +423,9 @@ class HomeRoute<T> extends PageRoute<T> with CardRouteMixin<T> {
 
   @override
   Color settledFillOf(Color surface) => Colors.transparent;
+
+  @override
+  Color surfaceFillOf(Color surface) => Colors.transparent;
 
   @override
   Widget buildPage(
@@ -443,6 +451,7 @@ class _CardTransition extends SingleChildRenderObjectWidget {
     required this.coveringOverdrag,
     required this.radius,
     required this.settledFill,
+    this.surfaceFill,
     required this.receding,
     super.child,
   });
@@ -455,6 +464,9 @@ class _CardTransition extends SingleChildRenderObjectWidget {
   final ValueListenable<double> coveringOverdrag;
   final BorderRadius radius;
   final Color settledFill;
+
+  /// 页面移动时卡片下铺的底色；为空时使用主题页面色。
+  final Color? surfaceFill;
   final ValueListenable<bool> receding;
 
   @override
@@ -468,8 +480,8 @@ class _CardTransition extends SingleChildRenderObjectWidget {
       radius: radius,
       settledFill: settledFill,
       receding: receding,
-      surface: SurfaceLevel.page.colorOf(colorScheme),
-      backdrop: colorScheme.surfaceContainerLowest,
+      surface: surfaceFill ?? SurfaceLevel.page.colorOf(colorScheme),
+      backdrop: surfaceFill ?? colorScheme.surfaceContainerLowest,
       shadow: colorScheme.brightness == Brightness.light,
       textDirection: Directionality.of(context),
       devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
@@ -490,8 +502,8 @@ class _CardTransition extends SingleChildRenderObjectWidget {
       ..radius = radius
       ..settledFill = settledFill
       ..receding = receding
-      ..surface = SurfaceLevel.page.colorOf(colorScheme)
-      ..backdrop = colorScheme.surfaceContainerLowest
+      ..surface = surfaceFill ?? SurfaceLevel.page.colorOf(colorScheme)
+      ..backdrop = surfaceFill ?? colorScheme.surfaceContainerLowest
       ..shadow = colorScheme.brightness == Brightness.light
       ..textDirection = Directionality.of(context)
       ..devicePixelRatio = MediaQuery.devicePixelRatioOf(context);

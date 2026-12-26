@@ -5,6 +5,7 @@ import '../../../core/ui/content_padding.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../../core/models/catalog_result.dart';
 import '../../../core/models/music_info.dart';
@@ -22,8 +23,11 @@ import '../../shell/shell_bottom_area.dart';
 import '../search_controller.dart';
 import 'search_result_tile.dart';
 import '../../discovery/widgets/playlist_square_grid.dart';
+import '../../songs/widgets/song_row_chrome.dart';
 import '../../songs/widgets/songs_placeholders.dart';
+import '../../../core/ui/widgets/header_control_style.dart';
 import '../../../core/ui/app_corner.dart';
+import '../../../theme/app_typography.dart';
 
 class CatalogResults extends ConsumerWidget {
   const CatalogResults({
@@ -80,7 +84,7 @@ class CatalogResults extends ConsumerWidget {
                     child: Text(
                       response.notices.join('；'),
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: AppFontSize.caption,
                         color: scheme.onSurfaceVariant,
                       ),
                     ),
@@ -101,8 +105,6 @@ class CatalogResults extends ConsumerWidget {
           ),
         ),
     ];
-    final landscape =
-        MediaQuery.orientationOf(context) == Orientation.landscape;
     final category = state.category;
     final entries = response.catalog[category] ?? const <CatalogItem>[];
     final isSongs = category == SearchCategory.songs;
@@ -113,31 +115,22 @@ class CatalogResults extends ConsumerWidget {
     if (isSongs ? response.list.isNotEmpty : entries.isNotEmpty) {
       if (isSongs) {
         final tiles = [
-          for (var i = 0; i < response.list.length; i++)
+          for (final music in response.list)
             _SongResult(
-              music: response.list[i],
+              music: music,
               onDownload: onDownload,
               onPlay: onPlay,
               onAdd: onAddToPlaylist,
-              reverseActions: landscape && i.isOdd,
             ),
         ];
-        // 横屏：歌曲结果参照列表页的歌曲列表双列显示；竖屏单列。
-        if (landscape) {
-          children.addAll(_twoColumnRows(tiles));
-        } else {
-          children.addAll(_singleColumnRows(tiles));
-        }
+        // 歌曲结果横竖屏均保持单列。
+        children.addAll(_singleColumnRows(tiles, showDividers: false));
       } else if (isArtists) {
-        // 艺人列表：横屏双列、竖屏单列，与歌曲列表保持一致。
+        // 艺人列表横竖屏均保持单列，与歌曲列表一致。
         final tiles = [
           for (final item in entries) CatalogResultTile(item: item),
         ];
-        if (landscape) {
-          children.addAll(_twoColumnRows(tiles));
-        } else {
-          children.addAll(_singleColumnRows(tiles));
-        }
+        children.addAll(_singleColumnRows(tiles, showDividers: false));
       } else if (isSquareGrid) {
         // 歌单、专辑结果用歌单格子样式：竖屏 3 列、横屏 4 列。
         children.add(_buildSquareGrid(context, entries, category));
@@ -229,7 +222,10 @@ class CatalogResults extends ConsumerWidget {
             padding: EdgeInsets.fromLTRB(start + 4, 2, side + 4, 10),
             child: Text(
               '${state.category.label} · 已加载 $loadedCount 项',
-              style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
+              style: TextStyle(
+                color: scheme.onSurfaceVariant,
+                fontSize: AppFontSize.body,
+              ),
             ),
           ),
         Expanded(child: list),
@@ -237,39 +233,17 @@ class CatalogResults extends ConsumerWidget {
     );
   }
 
-  /// 单列排布：行间补列表页同款分隔线（竖屏歌曲、艺人列表）。
-  List<Widget> _singleColumnRows(List<Widget> tiles) {
+  /// 单列排布：歌曲与艺人结果都使用圆角卡片，行间不再画分割线。
+  List<Widget> _singleColumnRows(
+    List<Widget> tiles, {
+    bool showDividers = true,
+  }) {
     final rows = <Widget>[];
     for (var i = 0; i < tiles.length; i++) {
       rows.add(tiles[i]);
-      if (i + 1 < tiles.length) rows.add(const SongListDivider());
-    }
-    return rows;
-  }
-
-  /// 两列排布：每行左右各一项，行间使用列表页同款分隔线（参照列表页歌曲列表）。
-  List<Widget> _twoColumnRows(List<Widget> tiles) {
-    final rows = <Widget>[];
-    for (var i = 0; i < tiles.length; i += 2) {
-      final left = tiles[i];
-      final right = i + 1 < tiles.length
-          ? tiles[i + 1]
-          : const SizedBox.shrink();
-      rows.add(
-        Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
-                Expanded(child: left),
-                const SizedBox(width: 4),
-                Expanded(child: right),
-              ],
-            ),
-            if (i + 1 < tiles.length) const SongListDivider(),
-          ],
-        ),
-      );
+      if (showDividers && i + 1 < tiles.length) {
+        rows.add(const SongListDivider());
+      }
     }
     return rows;
   }
@@ -327,9 +301,6 @@ class CatalogResultTile extends StatelessWidget {
       _ => OnlineCollectionKind.playlist,
     };
     final scheme = Theme.of(context).colorScheme;
-    final radius = BorderRadius.circular(
-      artist ? kPillCornerRadius : appRectRadius,
-    );
     final image = CoverImageSource.normalizeUrl(summary.coverUrl, size: 132);
     final fallback = ColoredBox(
       color: scheme.surfaceContainerHighest,
@@ -365,110 +336,82 @@ class CatalogResultTile extends StatelessWidget {
       );
     }
 
-    final tile = Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(appRectRadius),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
+    final cover = SizedBox.square(
+      dimension: kSongRowCoverSize,
+      child: SpringArtworkHero(
+        tag: onlinePlaylistArtworkHeroTag(
+          summary.source,
+          summary.id,
+          kind: kind,
+        ),
+        child: HeroArtworkShape(
+          // 艺人头像保持圆形；歌曲行卡片、间距与右侧圆形按钮完全一致。
+          borderRadius: BorderRadius.circular(kPillCornerRadius),
+          child: image == null || image.isEmpty
+              ? fallback
+              // NetworkImage appends User-Agent to Dart's default,
+              // which NetEase rejects. Match the song/detail loader.
+              : CachedNetworkImage(
+                  imageUrl: image,
+                  httpHeaders: CoverImageSource.headersFor(image),
+                  fit: BoxFit.cover,
+                  memCacheWidth: 132,
+                  placeholder: (_, _) => fallback,
+                  errorWidget: (_, _, _) => fallback,
+                ),
+        ),
+      ),
+    );
+
+    return SongRowLayout(
+      card: SongRowCard(
+        cover: cover,
+        title: summary.name,
+        subtitle: item.subtitle,
+        sourceLabel: summary.source.label,
         onTap: open,
-        // 与歌曲结果行（SearchResultTile）完全同高：垂直内边距不再叠加在
-        // 行高之外，切分类时缩略图与文字不会上下跳动。
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: kSongRowMinHeight),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(4, 2, 2, 2),
-            child: Row(
-              children: [
-                SizedBox.square(
-                  dimension: kSongRowCoverSize,
-                  child: SpringArtworkHero(
-                    tag: onlinePlaylistArtworkHeroTag(
-                      summary.source,
-                      summary.id,
-                      kind: kind,
-                    ),
-                    child: HeroArtworkShape(
-                      borderRadius: radius,
-                      child: image == null || image.isEmpty
-                          ? fallback
-                          // NetworkImage appends User-Agent to Dart's default,
-                          // which NetEase rejects. Match the song/detail loader.
-                          : CachedNetworkImage(
-                              imageUrl: image,
-                              httpHeaders: CoverImageSource.headersFor(image),
-                              fit: BoxFit.cover,
-                              memCacheWidth: 132,
-                              placeholder: (_, _) => fallback,
-                              errorWidget: (_, _, _) => fallback,
-                            ),
-                    ),
-                  ),
+        semanticHint: '轻触查看艺人',
+      ),
+      trailing: _ArtistOpenCircle(onPressed: open),
+    );
+  }
+}
+
+/// 艺人行右侧的圆形进入按钮：与歌曲行的圆形操作按钮同尺寸、同底色、同描边。
+class _ArtistOpenCircle extends StatelessWidget {
+  const _ArtistOpenCircle({required this.onPressed});
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return SizedBox.square(
+      dimension: kSongRowActionButtonExtent,
+      child: FocusableTap(
+        borderRadius: pillBorderRadius,
+        borderPadding: 2,
+        onTap: onPressed,
+        child: ExcludeFocus(
+          child: prism.TonalButtonTheme(
+            size: prism.TonalButtonSize.compact,
+            glass: prism.LiquidGlassScope.of(context),
+            child: prism.ElasticPress(
+              child: prism.IconButton(
+                tooltip: '查看艺人',
+                onPressed: onPressed,
+                style: prism.ButtonStyle.from(
+                  backgroundColor: prism.LiquidGlassScope.of(context)
+                      ? null
+                      : capsuleControlFill(context),
+                  foregroundColor: scheme.onSurfaceVariant,
+                  tapTargetSize: prism.TapTargetSize.shrinkWrap,
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        summary.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: scheme.onSurface,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          height: 1.1,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      // 第二行与歌曲行同一套：平台徽标药丸 + 说明文字。
-                      Row(
-                        children: [
-                          SourceBadge(label: summary.source.label),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              item.subtitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: scheme.onSurfaceVariant,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w500,
-                                height: 1.08,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 4),
-                // 与歌曲行的「⋮」按钮同一 48 宽槽位，图标中心上下对齐。
-                SizedBox.square(
-                  dimension: 48,
-                  child: Center(
-                    child: Icon(
-                      Icons.chevron_right_rounded,
-                      size: 24,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-              ],
+                icon: const Icon(Icons.chevron_right_rounded, size: 18),
+              ),
             ),
           ),
         ),
       ),
-    );
-    // 电视：遥控器方向键选中结果卡片、确认键进入详情（非电视原样返回）。
-    return TvButtonFocus(
-      onPressed: open,
-      borderRadius: BorderRadius.circular(appRectRadius),
-      borderPadding: 2,
-      child: tile,
     );
   }
 }
@@ -479,18 +422,15 @@ class _SongResult extends ConsumerWidget {
     required this.onDownload,
     required this.onPlay,
     required this.onAdd,
-    this.reverseActions = false,
   });
   final MusicInfo music;
   final ValueChanged<MusicInfo> onDownload, onPlay, onAdd;
-  final bool reverseActions;
   @override
   Widget build(BuildContext context, WidgetRef ref) => SearchResultTile(
     music: music,
     onDownload: () => onDownload(music),
     onPlay: () => onPlay(music),
     onAddToPlaylist: () => onAdd(music),
-    reverseActions: reverseActions,
     downloadTask: ref.watch(
       downloadProgressProvider.select((p) => p.latestTaskForMusic(music.id)),
     ),

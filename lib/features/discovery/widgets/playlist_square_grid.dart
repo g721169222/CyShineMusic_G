@@ -17,6 +17,7 @@ import 'discovery_playlist_cover.dart';
 import 'discovery_prism_surface.dart';
 import 'playlist_preview_dialog.dart';
 import '../../../core/ui/app_corner.dart';
+import '../../../theme/app_typography.dart';
 
 bool _isWide(BuildContext context) =>
     MediaQuery.orientationOf(context) == Orientation.landscape;
@@ -293,7 +294,8 @@ class PlaylistSquareTile extends ConsumerWidget {
   }
 }
 
-/// 文字衬板：透明底（渐变由封面层提供），歌单名留两行，第三行曲目数/播放量。
+/// 文字衬板：透明底（渐变由封面层提供），歌单名只留 1 行（与榜单格子一致），
+/// 下方一行展示曲目数/播放量。
 class _PlaylistTextPlate extends StatelessWidget {
   const _PlaylistTextPlate({required this.summary});
 
@@ -307,24 +309,26 @@ class _PlaylistTextPlate extends StatelessWidget {
         : const Color(0xFF101317);
     final tracks = summary.trackCount;
     final plays = summary.playCount;
+    final titleHeight =
+        MediaQuery.textScalerOf(context).scale(AppFontSize.body) * 1.26;
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 7, 8, 7),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 固定两行高度，单行标题贴底，与排行榜格子共用同一基线。
+          // 只显示 1 行歌单名称；高度随系统字体缩放，文字贴底对齐。
           SizedBox(
-            height: 35,
+            height: titleHeight,
             child: Align(
               alignment: Alignment.bottomLeft,
               child: Text(
                 summary.name,
-                maxLines: 2,
+                maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: titleColor,
-                  fontSize: 14,
+                  fontSize: AppFontSize.body,
                   height: 1.26,
                   fontWeight: FontWeight.w600,
                   letterSpacing: 0,
@@ -374,9 +378,9 @@ class _PlateMetric extends StatelessWidget {
       color: dark
           ? scheme.onSurface.withValues(alpha: 0.76)
           : const Color(0xB3101317),
-      fontSize: 9.5,
+      fontSize: AppFontSize.caption,
       height: 1.1,
-      fontWeight: FontWeight.w500,
+      fontWeight: FontWeight.w400,
     );
     final iconData = icon;
     final glyph = iconData == null

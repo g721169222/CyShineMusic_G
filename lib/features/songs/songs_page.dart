@@ -46,7 +46,11 @@ import 'songs_toolbar_state.dart';
 import 'songs_playback_location.dart';
 import 'widgets/song_row.dart';
 import '../../core/ui/discovery_focus.dart'
-    show settingsThirdPageFocusRequested, songsFirstRowPlayFocus;
+    show
+        requestFocusUntilFocused,
+        settingsThirdPageFocusRequested,
+        songsFirstRowPlayFocus,
+        songsStartupFocusRequested;
 import 'widgets/songs_placeholders.dart';
 import 'widgets/songs_sort_sheet.dart';
 
@@ -528,12 +532,9 @@ class _SongsPageState extends ConsumerState<SongsPage> {
         current.kind == selection.kind) {
       return;
     }
-    final summary = ref
-        .read(onlinePlaylistSummaryCacheProvider)[(
-          source: selection.source,
-          id: selection.id,
-          kind: selection.kind,
-        )];
+    final summary = ref.read(
+      onlinePlaylistSummaryCacheProvider,
+    )[(source: selection.source, id: selection.id, kind: selection.kind)];
     final next = CurrentOnlinePlaylistSelection(
       source: selection.source,
       id: selection.id,
@@ -593,24 +594,24 @@ class _SongsPageState extends ConsumerState<SongsPage> {
     }());
   }
 
-  /// 把正在播放的歌曲滚动到屏幕列表显示区域的上下居中位置（静默执行）。
+  /// 把正在播放的歌曲放到歌单切换按钮下方的第二行歌曲位置（静默执行）：
+  /// 各方向列表均为单列第二行，定位后视口顶部还能看到上一首歌曲。
   ///
-  /// 返回 true 表示已在当前列表中定位到目标（或已经在居中位置）。
+  /// 返回 true 表示已在当前列表中定位到目标（或已经在目标位置）。
   Future<bool> _focusPlayingSongInCurrentList() async {
     final generation = ++_locateGeneration;
     final initialPlayer = ref.read(playerControllerProvider);
     final trackId = initialPlayer.track?.id;
     if (trackId == null) return false;
     if (!_scrollController.hasClients) return false;
-    final twoColumn =
-        MediaQuery.orientationOf(context) == Orientation.landscape;
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    // 歌单切换按钮底边（也就是列表可见区域的上边界）在视口内的位置。
+    final headerInset = ScrollHeaderInset.of(context);
 
-    // SliverList 只构建视口附近的子项：目标尚未构建时，用已构建的「歌曲行」
-    // 做锚点估算目标行位置，先跳过去让目标进入构建范围，再对真实目标行做
-    // 精确居中。注意锚点必须取歌曲行子项：竖屏单列的分隔列表里奇数下标是
-    // 1px 分隔线，如果误把它当锚点，行高会被估成 2px，每次只会挪一点点，
-    // 表现出来就是列表反复轻微抽搐、永远滚不到目标。
+    // SliverList 只构建视口附近的子项：目标尚未构建时，用已构建的歌曲行
+    // 做锚点估算目标行位置，先跳过去让目标进入构建范围，再对真实目标行
+    // 精确对齐。当前竖屏单列与横屏双列每个列表子项都是一行歌曲，不再有
+    // 竖屏分隔线子项。
     for (var attempt = 0; attempt < 10; attempt++) {
       if (!mounted || generation != _locateGeneration) return false;
       final player = ref.read(playerControllerProvider);
@@ -633,9 +634,8 @@ class _SongsPageState extends ConsumerState<SongsPage> {
       if (index < 0) return false;
       final sliver = _songsListKey.currentContext?.findRenderObject();
       if (sliver is! RenderSliverMultiBoxAdaptor) return false;
-      // 横屏两列：每个子项是一行（左右各一首）；竖屏单列分隔列表里
-      // 歌曲子项位于偶数下标（奇数下标是 1px 分隔线）。
-      final targetChildIndex = twoColumn ? index ~/ 2 : index * 2;
+      final targetChildIndex = index;
+      final targetRowIndex = targetChildIndex;
       final position = _scrollController.position;
       double clampOffset(double value) => value
           .clamp(position.minScrollExtent, position.maxScrollExtent)
@@ -652,25 +652,26 @@ class _SongsPageState extends ConsumerState<SongsPage> {
         final childIndex = data.index;
         if (childIndex != null) {
           if (childIndex == targetChildIndex) target = child;
-          // 歌曲行：两列时每个子项都是行；单列时只有偶数下标是歌曲行。
-          if (twoColumn || childIndex.isEven) {
-            final rowIndex = twoColumn ? childIndex : childIndex ~/ 2;
-            if (firstRow == null) {
-              firstRow = child;
-              firstRowIndex = rowIndex;
-            }
-            lastRow = child;
-            lastRowIndex = rowIndex;
+          if (firstRow == null) {
+            firstRow = child;
+            firstRowIndex = childIndex;
           }
+          lastRow = child;
+          lastRowIndex = childIndex;
         }
         child = sliver.childAfter(child);
       }
 
       if (target != null) {
-        final reveal = RenderAbstractViewport.of(
+        final rowExtent = target.size.height;
+        if (!rowExtent.isFinite || rowExtent <= 0) return false;
+        // 目标行放在「歌单切换按钮下方第二行」：第一行紧贴按钮下方，
+        // 目标行紧接在第一行之后。
+        final slotTop = headerInset + rowExtent;
+        final revealTop = RenderAbstractViewport.of(
           target,
-        ).getOffsetToReveal(target, 0.5);
-        final targetOffset = clampOffset(reveal.offset);
+        ).getOffsetToReveal(target, 0.0).offset;
+        final targetOffset = clampOffset(revealTop - slotTop);
         final delta = targetOffset - position.pixels;
         if (delta.abs() < 0.5) return true;
         if (disableAnimations ||
@@ -687,7 +688,7 @@ class _SongsPageState extends ConsumerState<SongsPage> {
       }
 
       if (firstRow == null || lastRow == null) return false;
-      // 用已构建的多行实测平均行距（含分隔线），比单行高度估算更准。
+      // 用已构建的多行实测平均行距，避免字号缩放/分隔布局变化导致估算偏差。
       double rowExtent;
       if (lastRowIndex > firstRowIndex) {
         final dy =
@@ -695,15 +696,15 @@ class _SongsPageState extends ConsumerState<SongsPage> {
             firstRow.localToGlobal(Offset.zero).dy;
         rowExtent = dy / (lastRowIndex - firstRowIndex);
       } else {
-        rowExtent = firstRow.size.height + (twoColumn ? 0.0 : 1.0);
+        rowExtent = firstRow.size.height;
       }
       if (!rowExtent.isFinite || rowExtent <= 0) return false;
-      final anchorCentered = RenderAbstractViewport.of(
+      final firstRevealTop = RenderAbstractViewport.of(
         firstRow,
-      ).getOffsetToReveal(firstRow, 0.5).offset;
-      final targetRowIndex = twoColumn ? index ~/ 2 : index;
+      ).getOffsetToReveal(firstRow, 0.0).offset;
+      final slotTop = headerInset + rowExtent;
       final estimated = clampOffset(
-        anchorCentered + (targetRowIndex - firstRowIndex) * rowExtent,
+        firstRevealTop - slotTop + (targetRowIndex - firstRowIndex) * rowExtent,
       );
       if ((estimated - position.pixels).abs() < 0.5) return false;
       _scrollController.jumpTo(estimated);
@@ -1484,11 +1485,10 @@ class _SongsPageState extends ConsumerState<SongsPage> {
 
     final songsLandscape =
         MediaQuery.orientationOf(context) == Orientation.landscape;
-    final twoColumnSongs = songsLandscape;
     // 横屏收紧左右留白，文字与右上按钮都往状态栏时间那条线靠。
     final sidePad = songsLandscape ? 40.0 : 12.0;
 
-    Widget songRow(int index, {bool reverseActions = false}) {
+    Widget songRow(int index) {
       final entry = songs[index];
       final path = entry.savedPath;
       final playing = matchesPlayingEntry(
@@ -1533,7 +1533,6 @@ class _SongsPageState extends ConsumerState<SongsPage> {
             : () => _deleteSong(entry),
         playlistMode: playlistMode,
         onlineMode: currentOnlineMode,
-        reverseActions: reverseActions,
       );
     }
 
@@ -1593,7 +1592,7 @@ class _SongsPageState extends ConsumerState<SongsPage> {
               hasScrollBody: false,
               child: EmptySongSearch(),
             )
-          else if (twoColumnSongs)
+          else
             SliverPadding(
               padding: EdgeInsets.fromLTRB(
                 contentLeftPadding(context),
@@ -1603,42 +1602,7 @@ class _SongsPageState extends ConsumerState<SongsPage> {
               ),
               sliver: SliverList.builder(
                 key: _songsListKey,
-                itemCount: (songs.length + 1) ~/ 2,
-                itemBuilder: (context, row) {
-                  final left = row * 2;
-                  final right = left + 1;
-                  return Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(child: songRow(left)),
-                          const SizedBox(width: 4),
-                          Expanded(
-                            child: right < songs.length
-                                ? songRow(right, reverseActions: true)
-                                : const SizedBox.shrink(),
-                          ),
-                        ],
-                      ),
-                      if (right < songs.length) const SongListDivider(),
-                    ],
-                  );
-                },
-              ),
-            )
-          else
-            SliverPadding(
-              padding: EdgeInsets.fromLTRB(
-                contentLeftPadding(context),
-                0,
-                sidePad,
-                _batchMode ? 12 : ShellBottomArea.contentPadding(context, 104),
-              ),
-              sliver: SliverList.separated(
-                key: _songsListKey,
                 itemCount: songs.length,
-                separatorBuilder: (_, _) => const SongListDivider(),
                 itemBuilder: (context, index) => songRow(index),
               ),
             ),
@@ -1656,6 +1620,22 @@ class _SongsPageState extends ConsumerState<SongsPage> {
       _lastFocusActivity = DateTime.now();
     }
     _songsVisibleBefore = songsVisible;
+    // 电视「启动后显示：列表」：第一行歌曲挂载后把默认焦点落到它上面。
+    if (songsStartupFocusRequested &&
+        songsVisible &&
+        !_searchMode &&
+        songs.isNotEmpty &&
+        !_batchMode) {
+      songsStartupFocusRequested = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        requestFocusUntilFocused(
+          songsFirstRowPlayFocus,
+          maxTries: 40,
+          interval: const Duration(milliseconds: 100),
+        );
+      });
+    }
     // 秒数、当前歌曲或所选歌单变化时重新开始计时。
     ref.listen<int>(
       settingsProvider.select((s) => s.focusCurrentSongSeconds),

@@ -4,12 +4,11 @@ import 'dart:typed_data';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../../core/device/device_profile.dart';
+import '../../../core/ui/widgets/app_glass_surface.dart';
 import '../../../core/services/tagger.dart';
 import '../../../core/ui/discovery_focus.dart';
 import '../../../core/ui/focusable_tap.dart';
@@ -18,13 +17,15 @@ import '../../../core/ui/app_floating_dialog.dart';
 import '../../../core/ui/app_sheet.dart';
 import '../../../theme/app_motion.dart';
 import '../../downloads/download_history_store.dart';
+import '../../songs/widgets/song_row_chrome.dart';
 import '../player_controller.dart';
 import 'player_palette.dart';
 import '../../../core/ui/app_corner.dart';
+import '../../../theme/app_typography.dart';
 
-const _queueEntryHeight = 66.0;
-const _queueEntrySpacing = 6.0;
-double get _queueEntryRadius => appRectRadius;
+/// 与歌单 / 榜单 / 艺人等详情页歌曲行同一套行高（62dp）。
+const _queueEntryHeight = kSongRowMinHeight;
+const _queueEntrySpacing = 0.0;
 const _queueItemExtent = _queueEntryHeight + _queueEntrySpacing;
 const _queueListTopPadding = 12.0;
 
@@ -54,14 +55,16 @@ class PlaybackQueueButton extends StatelessWidget {
     return IconButton(
       tooltip: count > 0 ? '播放列表，共 $count 首' : '播放列表',
       onPressed: enabled ? onPressed : null,
-      style: wide
-          ? IconButton.styleFrom(
-              fixedSize: const Size.square(54),
-              minimumSize: const Size.square(54),
-              padding: EdgeInsets.zero,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            )
-          : IconButton.styleFrom(fixedSize: const Size.square(48)),
+      style: appFlatIconButtonStyle(
+        wide
+            ? IconButton.styleFrom(
+                fixedSize: const Size.square(54),
+                minimumSize: const Size.square(54),
+                padding: EdgeInsets.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              )
+            : IconButton.styleFrom(fixedSize: const Size.square(48)),
+      ),
       icon: ExcludeSemantics(
         child: SizedBox.square(
           dimension: 30,
@@ -95,7 +98,7 @@ class PlaybackQueueButton extends StatelessWidget {
                       count > 99 ? '99+' : '$count',
                       style: TextStyle(
                         color: playerSurface(context),
-                        fontSize: 8.5,
+                        fontSize: AppFontSize.caption,
                         fontWeight: FontWeight.w600,
                         height: 1,
                       ),
@@ -146,20 +149,26 @@ Future<void> showPlaybackQueueSheet(BuildContext context) async {
     _playbackQueueSheetVisible = false;
     _playbackQueueSheetClosing = false;
     if (isTv) {
-      // 播放页：关闭后焦点回队列按钮；其它页面通过菜单键呼出时，
-      // 队列按钮并不存在，恢复到呼出前的焦点，避免失焦。
-      final queueNode = PlayerFocusRelay.node(playerQueueFocusKey);
-      if (queueNode != null && queueNode.context != null) {
-        PlayerFocusRelay.focusWhenReady(playerQueueFocusKey);
-      } else if (previousFocus != null &&
-          previousFocus.context != null &&
-          previousFocus.canRequestFocus) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (previousFocus.context != null && previousFocus.canRequestFocus) {
-            previousFocus.requestFocus();
-          }
-        });
+      // 关闭播放列表后回到呼出前的焦点（上/下曲、播放暂停、循环模式、
+      // 播放器设置或队列按钮本身），不要强制跳到队列按钮与其它按钮抢焦点；
+      // 原焦点已不可用时才退回队列按钮。
+      void restoreFocus() {
+        final preferred = previousFocus;
+        final queueNode = PlayerFocusRelay.node(playerQueueFocusKey);
+        final target =
+            preferred != null &&
+                preferred is! FocusScopeNode &&
+                preferred.context != null
+            ? preferred
+            : (queueNode != null && queueNode.context != null)
+            ? queueNode
+            : preferred;
+        if (target != null && target.context != null) {
+          PlayerFocusRelay.focusNodeWhenReady(target, maxTries: 60);
+        }
       }
+
+      WidgetsBinding.instance.addPostFrameCallback((_) => restoreFocus());
     }
   }
 }
@@ -176,7 +185,6 @@ class _PlaybackQueueSheet extends ConsumerWidget {
           queueIndex: state.queueIndex,
           track: state.track,
           playing: state.playing,
-          loading: state.loading,
           mode: state.playbackMode,
         ),
       ),
@@ -194,36 +202,28 @@ class _PlaybackQueueSheet extends ConsumerWidget {
         : '$currentPosition / $count 首';
     return AppSheetLayout(
       title: '播放列表',
-      subtitle: '$countLabel · ${vm.mode.label}${count > 0 ? ' · 左滑可移除' : ''}',
+      subtitle: '$countLabel · ${vm.mode.label}',
       body: vm.queue.isNotEmpty
           ? _PlaybackQueueList(
               queue: vm.queue,
               queueIndex: vm.queueIndex,
               track: track,
               playing: vm.playing,
-              loading: vm.loading,
               // 选中某首歌确认后：切歌并关闭队列面板，返回播放页。
               onSelect: (index) {
                 unawaited(controller.playQueueItem(index));
                 final navigator = Navigator.of(context);
                 if (navigator.canPop()) navigator.pop();
               },
-              onRemove: controller.removeQueueEntry,
             )
           : track == null
           ? const _PlaybackQueueEmpty()
           : ListView(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+              padding: const EdgeInsets.fromLTRB(14, 4, 14, 18),
               children: [
-                _PlaybackQueueSwipeRow(
-                  key: ValueKey(track.id),
-                  onRemove: vm.loading
-                      ? null
-                      : () => controller.removeStandaloneTrack(track.id),
-                  child: _PlaybackQueueCurrentTrackTile(
-                    track: track,
-                    playing: vm.playing,
-                  ),
+                _PlaybackQueueCurrentTrackTile(
+                  track: track,
+                  playing: vm.playing,
                 ),
               ],
             ),
@@ -237,18 +237,14 @@ class _PlaybackQueueList extends StatefulWidget {
     required this.queueIndex,
     required this.track,
     required this.playing,
-    required this.loading,
     required this.onSelect,
-    required this.onRemove,
   });
 
   final List<DownloadHistoryEntry> queue;
   final int queueIndex;
   final PlayerTrack? track;
   final bool playing;
-  final bool loading;
   final ValueChanged<int> onSelect;
-  final ValueChanged<DownloadHistoryEntry> onRemove;
 
   @override
   State<_PlaybackQueueList> createState() => _PlaybackQueueListState();
@@ -359,98 +355,44 @@ class _PlaybackQueueListState extends State<_PlaybackQueueList> {
           });
         }
         _viewportHeight = constraints.maxHeight;
-        return SlidableAutoCloseBehavior(
-          child: ListView.builder(
-            key: const ValueKey('playback-queue-list'),
-            controller: _scrollController,
-            padding: const EdgeInsets.fromLTRB(
-              14,
-              _queueListTopPadding,
-              14,
-              18,
-            ),
-            itemCount: widget.queue.length,
-            itemExtent: _queueItemExtent,
-            findChildIndexCallback: (key) {
-              final entry = (key as ValueKey<DownloadHistoryEntry>).value;
-              final index = widget.queue.indexOf(entry);
-              return index < 0 ? null : index;
-            },
-            itemBuilder: (context, index) {
-              final entry = widget.queue[index];
-              final active = index == widget.queueIndex;
-              final tile = _PlaybackQueueEntryTile(
-                key: ValueKey('playback-queue-entry-$index'),
-                entry: entry,
-                active: active,
-                playing: active && widget.playing,
-                currentTrack: active ? widget.track : null,
-                onTap: () => widget.onSelect(index),
-              );
-              return Padding(
-                key: ValueKey(entry),
-                padding: const EdgeInsets.only(bottom: _queueEntrySpacing),
-                child: _PlaybackQueueSwipeRow(
-                  onRemove: active && widget.loading
-                      ? null
-                      : () => widget.onRemove(entry),
-                  // 电视遥控：每一行可被方向键选中，确认键切歌并返回播放页。
-                  child: DeviceKindScope.maybeOf(context) == DeviceKind.tv
-                      ? FocusableTap(
-                          focusNode: _focusNodeFor(index),
-                          onTap: () => widget.onSelect(index),
-                          borderRadius: BorderRadius.circular(
-                            _queueEntryRadius,
-                          ),
-                          borderPadding: 2,
-                          child: ExcludeFocus(child: tile),
-                        )
-                      : tile,
-                ),
-              );
-            },
-          ),
+        return ListView.builder(
+          key: const ValueKey('playback-queue-list'),
+          controller: _scrollController,
+          padding: const EdgeInsets.fromLTRB(14, _queueListTopPadding, 14, 18),
+          itemCount: widget.queue.length,
+          // 行高随系统字体缩放自适应，避免固定行高裁切放大后的文字。
+          findChildIndexCallback: (key) {
+            final entry = (key as ValueKey<DownloadHistoryEntry>).value;
+            final index = widget.queue.indexOf(entry);
+            return index < 0 ? null : index;
+          },
+          itemBuilder: (context, index) {
+            final entry = widget.queue[index];
+            final active = index == widget.queueIndex;
+            final tile = _PlaybackQueueEntryTile(
+              key: ValueKey('playback-queue-entry-$index'),
+              entry: entry,
+              active: active,
+              playing: active && widget.playing,
+              currentTrack: active ? widget.track : null,
+              onTap: () => widget.onSelect(index),
+            );
+            // 电视遥控：每一行可被方向键选中，确认键切歌并返回播放页。
+            return KeyedSubtree(
+              key: ValueKey(entry),
+              child: DeviceKindScope.maybeOf(context) == DeviceKind.tv
+                  ? FocusableTap(
+                      focusNode: _focusNodeFor(index),
+                      onTap: () => widget.onSelect(index),
+                      borderRadius: BorderRadius.circular(appRectRadius),
+                      borderPadding: 2,
+                      child: ExcludeFocus(child: tile),
+                    )
+                  : tile,
+            );
+          },
         );
       },
-    );
-  }
-}
-
-class _PlaybackQueueSwipeRow extends StatelessWidget {
-  const _PlaybackQueueSwipeRow({super.key, this.onRemove, required this.child});
-
-  final VoidCallback? onRemove;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final onRemove = this.onRemove;
-    if (onRemove == null) return child;
-    final scheme = prism.Theme.of(context).colorScheme;
-    return Semantics(
-      customSemanticsActions: {
-        const CustomSemanticsAction(label: '从播放列表移除'): onRemove,
-      },
-      child: ClipRSuperellipse(
-        borderRadius: BorderRadius.all(Radius.circular(_queueEntryRadius)),
-        child: Slidable(
-          groupTag: 'playback-queue',
-          endActionPane: ActionPane(
-            motion: const BehindMotion(),
-            extentRatio: 0.26,
-            children: [
-              SlidableAction(
-                onPressed: (_) => onRemove(),
-                backgroundColor: scheme.error,
-                foregroundColor: scheme.onError,
-                icon: Icons.remove_circle_outline_rounded,
-                label: '移除',
-              ),
-            ],
-          ),
-          child: child,
-        ),
-      ),
     );
   }
 }
@@ -473,6 +415,7 @@ class _PlaybackQueueEntryTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final title = active ? currentTrack?.title ?? entry.name : entry.name;
     final artist = active ? currentTrack?.artist ?? entry.singer : entry.singer;
     final album = active
@@ -482,73 +425,28 @@ class _PlaybackQueueEntryTile extends StatelessWidget {
       artist.trim().isEmpty ? '未知歌手' : artist.trim(),
       if (album.trim().isNotEmpty) album.trim(),
     ].join(' · ');
+    final effectiveSource = active && currentTrack?.isLocal == true
+        ? '本地'
+        : entry.source.label;
 
-    return prism.Card(
-      radius: _queueEntryRadius,
-      isSelected: active,
-      onPressed: onTap,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(8, 8, 10, 8),
-        child: Row(
-          children: [
-            _QueueArtwork(
-              path: entry.savedPath,
-              url: entry.picUrl,
-              bytes: active ? currentTrack?.coverBytes : null,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: active
-                          ? prism.Theme.of(context).colorScheme.onSurface
-                          : prism.Theme.of(
-                              context,
-                            ).colorScheme.onSurface.withValues(alpha: 0.86),
-                      fontSize: 14.5,
-                      fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-                      height: 1.15,
-                    ),
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: prism.Theme.of(
-                        context,
-                      ).colorScheme.onSurfaceVariant,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w500,
-                      height: 1.15,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            if (active)
-              _PlaybackStateIcon(playing: playing)
-            else
-              Text(
-                entry.qualityCode.toUpperCase(),
-                style: TextStyle(
-                  color: prism.Theme.of(
-                    context,
-                  ).colorScheme.onSurfaceVariant.withValues(alpha: 0.78),
-                  fontSize: 9.5,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-          ],
+    return SongRowLayout(
+      card: SongRowCard(
+        cover: _QueueArtwork(
+          path: entry.savedPath,
+          url: entry.picUrl,
+          bytes: active ? currentTrack?.coverBytes : null,
         ),
+        title: title.trim().isEmpty ? '未知歌曲' : title,
+        subtitle: subtitle,
+        sourceLabel: effectiveSource,
+        qualityCode: entry.qualityCode,
+        onTap: onTap,
+        playing: active && playing,
+        leading: active && playing
+            ? Icon(Icons.graphic_eq_rounded, size: 16, color: scheme.primary)
+            : null,
+        trailing: _QueueStateIndicator(playing: active && playing),
+        semanticHint: '轻触播放',
       ),
     );
   }
@@ -565,55 +463,52 @@ class _PlaybackQueueCurrentTrackTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final subtitle = [
-      track.artist,
+      track.artist.trim().isEmpty ? '未知歌手' : track.artist.trim(),
       if (track.album.trim().isNotEmpty) track.album.trim(),
     ].join(' · ');
-    return prism.Card(
-      radius: _queueEntryRadius,
-      inert: true,
-      padding: const EdgeInsets.fromLTRB(8, 8, 10, 8),
-      child: Row(
-        children: [
-          _QueueArtwork(
-            path: track.localPath,
-            url: track.coverUrl,
-            bytes: track.coverBytes,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  track.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: prism.Theme.of(context).colorScheme.onSurface,
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 5),
-                Text(
-                  subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: prism.Theme.of(context).colorScheme.onSurfaceVariant,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          _PlaybackStateIcon(playing: playing),
-        ],
+    final sourceLabel = track.isLocal
+        ? '本地'
+        : track.sourceLabel.trim().isEmpty
+        ? '在线'
+        : track.sourceLabel.trim();
+    return SongRowLayout(
+      card: SongRowCard(
+        cover: _QueueArtwork(
+          path: track.localPath,
+          url: track.coverUrl,
+          bytes: track.coverBytes,
+        ),
+        title: track.title.trim().isEmpty ? '未知歌曲' : track.title,
+        subtitle: subtitle,
+        sourceLabel: sourceLabel,
+        qualityCode: track.qualityLabel,
+        onTap: null,
+        playing: playing,
+        leading: playing
+            ? Icon(Icons.graphic_eq_rounded, size: 16, color: scheme.primary)
+            : null,
+        trailing: _QueueStateIndicator(playing: playing),
+        semanticHint: '',
       ),
     );
   }
+}
+
+/// 队列行圆角卡片内部的播放状态小图标：靠卡片内最右侧显示，
+/// 不绘制圆形底，也不参与焦点或触控；点击/遥控确认由整条歌曲行负责。
+class _QueueStateIndicator extends StatelessWidget {
+  const _QueueStateIndicator({required this.playing});
+
+  final bool playing;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 22,
+    height: 18,
+    child: Center(child: _PlaybackStateIcon(playing: playing)),
+  );
 }
 
 class _PlaybackStateIcon extends StatefulWidget {
@@ -669,7 +564,7 @@ class _PlaybackStateIconState extends State<_PlaybackStateIcon>
   @override
   Widget build(BuildContext context) {
     return SizedBox.square(
-      dimension: 24,
+      dimension: 18,
       child: AnimatedSwitcher(
         duration: _animationsDisabled ? Duration.zero : AppMotion.short,
         child: widget.playing
@@ -681,8 +576,8 @@ class _PlaybackStateIconState extends State<_PlaybackStateIcon>
             : Icon(
                 Icons.play_arrow_rounded,
                 key: ValueKey('play-arrow'),
-                color: prism.Theme.of(context).colorScheme.onSurface,
-                size: 24,
+                color: prism.Theme.of(context).colorScheme.onSurfaceVariant,
+                size: 18,
               ),
       ),
     );
@@ -701,7 +596,7 @@ class _AnimatedPlayingBars extends AnimatedWidget {
   @override
   Widget build(BuildContext context) {
     final progress = (listenable as Animation<double>).value;
-    const barHeights = [12.0, 19.0, 15.0, 20.0, 11.0];
+    const barHeights = [8.0, 12.0, 9.0, 13.0, 7.0];
 
     return RepaintBoundary(
       child: Row(
@@ -714,16 +609,16 @@ class _AnimatedPlayingBars extends AnimatedWidget {
           final scaleY = 0.32 + (wave * 0.68);
           return Padding(
             padding: EdgeInsets.only(
-              right: index == barHeights.length - 1 ? 0 : 1.5,
+              right: index == barHeights.length - 1 ? 0 : 1.0,
             ),
             child: Transform.scale(
               alignment: Alignment.bottomCenter,
               scaleY: scaleY,
               child: Container(
-                width: 2.6,
+                width: 1.8,
                 height: barHeights[index],
                 decoration: BoxDecoration(
-                  color: prism.Theme.of(context).colorScheme.onSurface,
+                  color: prism.Theme.of(context).colorScheme.onSurfaceVariant,
                   borderRadius: BorderRadius.circular(kPillCornerRadius),
                 ),
               ),
@@ -868,13 +763,13 @@ class _QueueArtworkState extends State<_QueueArtwork> {
   Widget build(BuildContext context) {
     final placeholder = Container(
       key: const ValueKey('queue-artwork-placeholder'),
-      width: 50,
-      height: 50,
+      width: kSongRowCoverSize,
+      height: kSongRowCoverSize,
       decoration: BoxDecoration(
         color: prism.Theme.of(
           context,
         ).colorScheme.onSurface.withValues(alpha: 0.07),
-        borderRadius: BorderRadius.circular(appRectRadius),
+        shape: BoxShape.circle,
       ),
       alignment: Alignment.center,
       child: Icon(
@@ -894,11 +789,11 @@ class _QueueArtworkState extends State<_QueueArtwork> {
         key: ValueKey(
           'queue-artwork-memory:${_normalizedPath(widget.path) ?? identityHashCode(resolvedBytes)}',
         ),
-        borderRadius: BorderRadius.circular(appRectRadius),
+        borderRadius: BorderRadius.circular(kSongRowCoverSize / 2),
         child: Image.memory(
           resolvedBytes!,
-          width: 50,
-          height: 50,
+          width: kSongRowCoverSize,
+          height: kSongRowCoverSize,
           fit: BoxFit.cover,
           cacheWidth: 150,
           cacheHeight: 150,
@@ -912,12 +807,12 @@ class _QueueArtworkState extends State<_QueueArtwork> {
           ? placeholder
           : ClipRRect(
               key: ValueKey('queue-artwork-network:$normalized'),
-              borderRadius: BorderRadius.circular(appRectRadius),
+              borderRadius: BorderRadius.circular(kSongRowCoverSize / 2),
               child: CachedNetworkImage(
                 imageUrl: normalized,
                 httpHeaders: CoverImageSource.headersFor(normalized),
-                width: 50,
-                height: 50,
+                width: kSongRowCoverSize,
+                height: kSongRowCoverSize,
                 fit: BoxFit.cover,
                 memCacheWidth: 150,
                 memCacheHeight: 150,
@@ -954,8 +849,8 @@ class _PlaybackQueueEmpty extends StatelessWidget {
         '当前没有可显示的播放列表',
         style: TextStyle(
           color: prism.Theme.of(context).colorScheme.onSurfaceVariant,
-          fontSize: 13,
-          fontWeight: FontWeight.w500,
+          fontSize: AppFontSize.body,
+          fontWeight: FontWeight.w400,
         ),
       ),
     );

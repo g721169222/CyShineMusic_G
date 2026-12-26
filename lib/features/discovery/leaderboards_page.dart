@@ -24,6 +24,7 @@ import 'widgets/discovery_prism_surface.dart';
 import '../../core/ui/focusable_tap.dart';
 import 'widgets/playlist_square_grid.dart';
 import '../../core/ui/app_corner.dart';
+import '../../theme/app_typography.dart';
 
 class LeaderboardsPage extends ConsumerStatefulWidget {
   const LeaderboardsPage({super.key, required this.source});
@@ -87,157 +88,173 @@ class _LeaderboardsPageState extends ConsumerState<LeaderboardsPage> {
       data: (allItems) {
         final items = allItems;
         if (items.isNotEmpty) _scheduleInitialGridFocus();
-        return AppRefreshIndicator(
-          onRefresh: () async {
-            ref.invalidate(leaderboardBoardsProvider(source));
-            await ref.read(leaderboardBoardsProvider(source).future);
-          },
-          child: CustomScrollView(
-            key: PageStorageKey('leaderboards-${source.code}-scroll'),
-            physics: const AlwaysScrollableScrollPhysics(
-              parent: BouncingScrollPhysics(),
-            ),
-            slivers: [
-              SliverToBoxAdapter(
-                child: SizedBox(
-                  height:
-                      MediaQuery.viewPaddingOf(context).top +
-                      (landscape
-                          ? portraitContentTopExtent
-                          : portraitTopNavExtent + 8),
-                ),
-              ),
-              SliverPadding(
-                padding: EdgeInsets.fromLTRB(
-                  contentLeftPadding(context, portrait: 14),
-                  0,
-                  contentSidePadding(context, portrait: 14),
-                  0,
-                ),
-                sliver: SliverToBoxAdapter(
-                  child: LandscapePageTitleRow(
-                    title: '排行榜',
-                    backRelayKey: leaderboardsTopBackFocusKey,
-                    onBack: () {
-                      if (context.canPop()) {
-                        context.pop();
-                        return;
-                      }
-                      context.go('/');
-                    },
+        final topInset = MediaQuery.viewPaddingOf(context).top;
+        final headerTop =
+            topInset +
+            (landscape ? portraitContentTopExtent : portraitTopNavExtent + 8);
+        const titleRowHeight = 48.0;
+        final headerHeight = headerTop + titleRowHeight;
+        final titlePadding = EdgeInsets.fromLTRB(
+          contentLeftPadding(context, portrait: 14),
+          0,
+          contentSidePadding(context, portrait: 14),
+          0,
+        );
+        void goBack() {
+          if (context.canPop()) {
+            context.pop();
+            return;
+          }
+          context.go('/');
+        }
+
+        return Stack(
+          children: [
+            Positioned.fill(
+              child: AppRefreshIndicator(
+                onRefresh: () async {
+                  ref.invalidate(leaderboardBoardsProvider(source));
+                  await ref.read(leaderboardBoardsProvider(source).future);
+                },
+                child: CustomScrollView(
+                  key: PageStorageKey('leaderboards-${source.code}-scroll'),
+                  physics: const AlwaysScrollableScrollPhysics(
+                    parent: BouncingScrollPhysics(),
                   ),
-                ),
-              ),
-              SliverToBoxAdapter(
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: CarDisplayLayout.contentConstraints(
-                      context,
-                      maxWidth: 1040,
-                    ),
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        landscape
-                            ? contentLeftPadding(context, portrait: 14)
-                            : contentSidePadding(context, portrait: 14),
-                        6,
-                        contentSidePadding(context, portrait: 14),
-                        16,
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 40,
-                            height: 40,
-                            decoration: BoxDecoration(
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.secondaryContainer,
-                              borderRadius: BorderRadius.circular(
-                                appRectRadius,
-                              ),
-                            ),
-                            child: Icon(
-                              Icons.leaderboard_rounded,
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.onSecondaryContainer,
-                            ),
+                  slivers: [
+                    SliverToBoxAdapter(child: SizedBox(height: headerHeight)),
+                    SliverToBoxAdapter(
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: CarDisplayLayout.contentConstraints(
+                            context,
+                            maxWidth: 1040,
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                          child: Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              landscape
+                                  ? contentLeftPadding(context, portrait: 14)
+                                  : contentSidePadding(context, portrait: 14),
+                              6,
+                              contentSidePadding(context, portrait: 14),
+                              16,
+                            ),
+                            child: Row(
                               children: [
-                                Text(
-                                  '${source.label}排行榜',
-                                  style: Theme.of(context).textTheme.titleMedium
-                                      ?.copyWith(fontWeight: FontWeight.w700),
+                                Container(
+                                  width: 40,
+                                  height: 40,
+                                  decoration: BoxDecoration(
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.secondaryContainer,
+                                    borderRadius: BorderRadius.circular(
+                                      appRectRadius,
+                                    ),
+                                  ),
+                                  child: Icon(
+                                    Icons.leaderboard_rounded,
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onSecondaryContainer,
+                                  ),
                                 ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '收录 ${items.length} 个榜单 · 实时掌握流行趋势',
-                                  style: Theme.of(context).textTheme.bodySmall
-                                      ?.copyWith(
-                                        color: Theme.of(
-                                          context,
-                                        ).colorScheme.onSurfaceVariant,
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        '${source.label}排行榜',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .titleMedium
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w600,
+                                            ),
                                       ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '收录 ${items.length} 个榜单 · 实时掌握流行趋势',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall
+                                            ?.copyWith(
+                                              color: Theme.of(
+                                                context,
+                                              ).colorScheme.onSurfaceVariant,
+                                            ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ],
                             ),
                           ),
-                        ],
+                        ),
                       ),
                     ),
-                  ),
+                    if (items.isEmpty)
+                      const SliverToBoxAdapter(
+                        child: Padding(
+                          padding: EdgeInsets.all(32),
+                          child: Center(child: Text('没有找到匹配的排行榜')),
+                        ),
+                      ),
+                    SliverLayoutBuilder(
+                      builder: (context, constraints) {
+                        // 与发现页精选歌单一致：竖屏 3 列、横屏 6 列（满宽无左栏），圆角正方形。
+                        final columns = playlistSquareColumns(context);
+                        final startPad = contentLeftPadding(context);
+                        final endPad = contentSidePadding(context);
+                        return SliverPadding(
+                          padding: EdgeInsets.fromLTRB(
+                            startPad,
+                            0,
+                            endPad,
+                            ShellBottomArea.contentPadding(context, 156),
+                          ),
+                          sliver: SliverGrid.builder(
+                            itemCount: items.length,
+                            gridDelegate:
+                                SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: columns,
+                                  mainAxisSpacing: 10,
+                                  crossAxisSpacing: 10,
+                                  childAspectRatio: 1,
+                                ),
+                            itemBuilder: (context, index) =>
+                                _LeaderboardGridCard(
+                                  board: items[index],
+                                  index: index,
+                                  relayKey: index == 0
+                                      ? leaderboardsGridFirstFocusKey
+                                      : null,
+                                  // 第一排上键回顶栏返回键。
+                                  upRelayKey: index < columns
+                                      ? leaderboardsTopBackFocusKey
+                                      : null,
+                                ),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
                 ),
               ),
-              if (items.isEmpty)
-                const SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.all(32),
-                    child: Center(child: Text('没有找到匹配的排行榜')),
-                  ),
-                ),
-              SliverLayoutBuilder(
-                builder: (context, constraints) {
-                  // 与发现页精选歌单一致：竖屏 3 列、横屏 6 列（满宽无左栏），圆角正方形。
-                  final columns = playlistSquareColumns(context);
-                  final startPad = contentLeftPadding(context);
-                  final endPad = contentSidePadding(context);
-                  return SliverPadding(
-                    padding: EdgeInsets.fromLTRB(
-                      startPad,
-                      0,
-                      endPad,
-                      ShellBottomArea.contentPadding(context, 156),
-                    ),
-                    sliver: SliverGrid.builder(
-                      itemCount: items.length,
-                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: columns,
-                        mainAxisSpacing: 10,
-                        crossAxisSpacing: 10,
-                        childAspectRatio: 1,
-                      ),
-                      itemBuilder: (context, index) => _LeaderboardGridCard(
-                        board: items[index],
-                        index: index,
-                        relayKey: index == 0
-                            ? leaderboardsGridFirstFocusKey
-                            : null,
-                        // 第一排上键回顶栏返回键。
-                        upRelayKey: index < columns
-                            ? leaderboardsTopBackFocusKey
-                            : null,
-                      ),
-                    ),
-                  );
-                },
+            ),
+            Positioned(
+              top: headerTop,
+              left: titlePadding.left,
+              right: titlePadding.right,
+              child: LandscapePageTitleRow(
+                title: '排行榜',
+                backRelayKey: leaderboardsTopBackFocusKey,
+                onBack: goBack,
               ),
-            ],
-          ),
+            ),
+          ],
         );
       },
     );
@@ -377,9 +394,9 @@ class _LeaderboardGridCard extends ConsumerWidget {
                                   color: dark
                                       ? scheme.onSurface
                                       : const Color(0xFF101317),
-                                  fontSize: 14,
+                                  fontSize: AppFontSize.body,
                                   height: 1.26,
-                                  fontWeight: FontWeight.w700,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
                             ),
@@ -394,8 +411,8 @@ class _LeaderboardGridCard extends ConsumerWidget {
                               color: dark
                                   ? scheme.onSurfaceVariant
                                   : const Color(0xFF5A6472),
-                              fontSize: 11,
-                              fontWeight: FontWeight.w500,
+                              fontSize: AppFontSize.caption,
+                              fontWeight: FontWeight.w400,
                             ),
                           ),
                         ],

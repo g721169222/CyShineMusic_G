@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 
 import '../../theme/app_motion.dart';
 import './app_corner.dart';
+import '../../theme/app_typography.dart';
+import '../../theme/app_theme.dart';
 
 class RadioMenuOption {
   const RadioMenuOption({
@@ -396,7 +398,10 @@ class _RadioMenuOverlay extends StatelessWidget {
       final painter = TextPainter(
         text: TextSpan(
           text: option.label,
-          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+          style: const TextStyle(
+            fontSize: AppFontSize.body,
+            fontWeight: FontWeight.w400,
+          ),
         ),
         maxLines: 1,
         textDirection: textDirection,
@@ -510,7 +515,7 @@ class _RadioMenuPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: scheme.surfaceContainerHigh,
+      color: scheme.appDialogSurface,
       surfaceTintColor: Colors.transparent,
       shadowColor: scheme.shadow.withValues(alpha: 0.18),
       elevation: 0,
@@ -679,10 +684,10 @@ class _RadioMenuOptionTile extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: color,
-                        fontSize: 14,
+                        fontSize: AppFontSize.body,
                         fontWeight: option.selected
                             ? FontWeight.w600
-                            : FontWeight.w500,
+                            : FontWeight.w400,
                       ),
                     ),
                   ),

@@ -39,6 +39,8 @@ Future<T?> showAppSheet<T>({
 
   Widget content(BuildContext sheetContext) {
     final theme = prism.Theme.of(sheetContext);
+    final dialogSurface =
+        backgroundColor ?? Theme.of(sheetContext).colorScheme.appDialogSurface;
     final neutral = AppTheme.neutralSurfaces(
       Theme.of(sheetContext).colorScheme,
     );
@@ -62,7 +64,7 @@ Future<T?> showAppSheet<T>({
       child: prism.SurfaceScope(
         level: prism.SurfaceLevel.page,
         child: Material(
-          color: backgroundColor ?? prism.SurfaceLevel.page.colorOf(colors),
+          color: dialogSurface,
           child: Column(
             mainAxisSize: fitsContent ? MainAxisSize.min : MainAxisSize.max,
             children: [
@@ -78,19 +80,15 @@ Future<T?> showAppSheet<T>({
     );
   }
 
+  final resolvedBackground =
+      backgroundColor ?? Theme.of(host).colorScheme.appDialogSurface;
   if (prism.ViewScope.isMobileOf(host)) {
     return navigator.push<T>(
       prism.SnapSheetRoute<T>(
         detents: detents ?? [detent],
         fitsContent: fitsContent,
         floating: floating,
-        backgroundColor:
-            backgroundColor ??
-            (neutralSurface
-                ? AppTheme.neutralSurfaces(
-                    Theme.of(host).colorScheme,
-                  ).surfaceContainer
-                : null),
+        backgroundColor: resolvedBackground,
         sheetBarrierColor: prism.Theme.of(host).colorScheme.modalScrim,
         barrierLabel: '关闭',
         builder: (sheetContext, controller) => PrimaryScrollController(
@@ -103,7 +101,7 @@ Future<T?> showAppSheet<T>({
   }
   return prism.showSheet<T>(
     context: host,
-    props: prism.SheetProps(backgroundColor: backgroundColor),
+    props: prism.SheetProps(backgroundColor: resolvedBackground),
     builder: (context) => SizedBox(
       height: math.min(maxHeight, available * fraction),
       child: content(context),
@@ -123,6 +121,8 @@ class AppSheetLayout extends StatelessWidget {
     this.leading,
     this.onClose,
     this.centerTitle = false,
+    this.closeOnRight = false,
+    this.showTitle = true,
     this.fitsContent,
   });
 
@@ -134,6 +134,12 @@ class AppSheetLayout extends StatelessWidget {
   final Widget? leading;
   final VoidCallback? onClose;
   final bool centerTitle;
+
+  /// 居中标题栏下把关闭按钮放到右上角（默认左上角）。
+  final bool closeOnRight;
+
+  /// 为 false 时保留标题栏的关闭按钮，但不显示标题文字。
+  final bool showTitle;
 
   /// 显式指定是否按内容高度收缩；悬浮窗口里没有 Sheet 的 Scope，可直接传 true。
   final bool? fitsContent;
@@ -153,24 +159,29 @@ class AppSheetLayout extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (centerTitle) ...[
-            prism.AppBar(
-              // 电视遥控：关闭键也可被方向键选中。
-              leading: TvButtonFocus(
-                borderRadius: BorderRadius.circular(kPillCornerRadius),
-                onPressed: onClose ?? () => Navigator.of(context).maybePop(),
-                child: AppNavigationButton.close(
+            Builder(
+              builder: (context) {
+                final close = TvButtonFocus(
+                  borderRadius: BorderRadius.circular(kPillCornerRadius),
                   onPressed: onClose ?? () => Navigator.of(context).maybePop(),
-                  size: prism.TonalButtonSize.section,
-                ),
-              ),
-              title: Text(title),
-              centerTitle: true,
-              toolbarHeight: prism.sheetToolbarHeight,
-              titleTextStyle: prism.AppTextStyle.headline.of(
-                context,
-                emphasized: true,
-              ),
-              actions: [?trailing],
+                  child: AppNavigationButton.close(
+                    onPressed:
+                        onClose ?? () => Navigator.of(context).maybePop(),
+                  ),
+                );
+                return prism.AppBar(
+                  // 右侧关闭时左侧保留等宽占位，确保标题仍在正中。
+                  leading: closeOnRight ? const SizedBox.shrink() : close,
+                  title: showTitle ? Text(title) : const SizedBox.shrink(),
+                  centerTitle: true,
+                  toolbarHeight: prism.sheetToolbarHeight,
+                  titleTextStyle: prism.AppTextStyle.headline.of(
+                    context,
+                    emphasized: true,
+                  ),
+                  actions: [if (closeOnRight) close, ?trailing],
+                );
+              },
             ),
             if (subtitle != null)
               Padding(

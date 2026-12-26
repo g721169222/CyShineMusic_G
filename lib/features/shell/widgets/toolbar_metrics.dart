@@ -3,13 +3,14 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../shell_route_utils.dart';
+import '../../../theme/app_typography.dart';
 
 // Shared metrics consumed by the AppShell scroll reveal state machine and the
 // bottom mini player slot.
 
 const double toolbarMinActionHeight = 50;
 const double toolbarActionVerticalChrome = 39;
-const double toolbarLabelFontSize = 10.5;
+const double toolbarLabelFontSize = AppFontSize.caption;
 const double toolbarMinimumBottomInset = 10;
 const double toolbarHitTestRevealThreshold = 0.02;
 const double toolbarFadeRevealExtent = 0.34;

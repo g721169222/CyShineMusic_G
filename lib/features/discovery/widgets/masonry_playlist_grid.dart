@@ -16,6 +16,7 @@ import 'discovery_playlist_cover.dart';
 import 'discovery_prism_surface.dart';
 import 'playlist_preview_dialog.dart';
 import '../../../core/ui/app_corner.dart';
+import '../../../theme/app_typography.dart';
 
 /// 发现页瀑布流，按列懒加载：每列是一个 [SliverList]，并排放在
 /// [SliverCrossAxisGroup] 里，只构建视口附近的卡片。分页追加时不会重建、
@@ -247,7 +248,7 @@ class _PlaylistDiscoveryCard extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: scheme.onSurface,
-                            fontSize: 13.5,
+                            fontSize: AppFontSize.body,
                             height: 1.28,
                             fontWeight: FontWeight.w600,
                             letterSpacing: 0,
@@ -261,9 +262,9 @@ class _PlaylistDiscoveryCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           color: scheme.onSurfaceVariant,
-                          fontSize: 11,
+                          fontSize: AppFontSize.caption,
                           height: 1.1,
-                          fontWeight: FontWeight.w500,
+                          fontWeight: FontWeight.w400,
                         ),
                       ),
                     ],

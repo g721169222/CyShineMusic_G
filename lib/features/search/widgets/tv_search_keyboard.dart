@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../../core/ui/discovery_focus.dart';
 import '../../../core/ui/focusable_tap.dart';
 import '../../../core/ui/app_corner.dart';
+import '../../../theme/app_typography.dart';
 
 /// 电视搜索页虚拟键盘按键总数：26 字母 + 10 数字 + 退格 + 搜索 = 38。
 const int tvSearchKeyboardKeyCount = 38;
@@ -129,7 +130,7 @@ class TvSearchKeyboard extends StatelessWidget {
           label,
           maxLines: 1,
           style: TextStyle(
-            fontSize: 12,
+            fontSize: AppFontSize.body,
             fontWeight: FontWeight.w600,
             color: scheme.onSurface,
           ),
@@ -145,12 +146,12 @@ class TvSearchKeyboard extends StatelessWidget {
     final backspaceColor = scheme.surfaceContainerHigh;
     final searchColor = scheme.secondaryContainer;
     final digitStyle = TextStyle(
-      fontSize: 12,
+      fontSize: AppFontSize.body,
       fontWeight: FontWeight.w600,
       color: scheme.onSurface,
     );
     final actionStyle = TextStyle(
-      fontSize: 12,
+      fontSize: AppFontSize.body,
       fontWeight: FontWeight.w600,
       color: scheme.onSurfaceVariant,
     );
@@ -218,8 +219,8 @@ class TvSearchKeyboard extends StatelessWidget {
                   '搜索',
                   maxLines: 1,
                   style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
+                    fontSize: AppFontSize.body,
+                    fontWeight: FontWeight.w600,
                     color: scheme.onSecondaryContainer,
                   ),
                 ),

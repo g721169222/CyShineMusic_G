@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../../theme/app_typography.dart';
 
 enum EmptyStateKind {
   library,
@@ -104,8 +105,8 @@ class _AnimatedEmptyStateState extends State<AnimatedEmptyState>
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: scheme.onSurface.withValues(alpha: 0.86),
-                fontSize: widget.compact ? 13 : 14,
-                fontWeight: FontWeight.w500,
+                fontSize: AppFontSize.body,
+                fontWeight: FontWeight.w400,
                 height: 1.5,
                 letterSpacing: 0.2,
               ),
@@ -117,7 +118,7 @@ class _AnimatedEmptyStateState extends State<AnimatedEmptyState>
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: scheme.onSurfaceVariant,
-                  fontSize: 12,
+                  fontSize: AppFontSize.caption,
                   fontWeight: FontWeight.w400,
                   height: 1.65,
                 ),
@@ -133,8 +134,8 @@ class _AnimatedEmptyStateState extends State<AnimatedEmptyState>
                   side: BorderSide.none,
                   minimumSize: const Size(64, 48),
                   textStyle: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
+                    fontSize: AppFontSize.caption,
+                    fontWeight: FontWeight.w400,
                   ),
                 ),
                 child: Text(widget.actionLabel!),

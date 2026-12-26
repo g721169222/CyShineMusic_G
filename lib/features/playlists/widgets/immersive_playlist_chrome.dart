@@ -17,6 +17,7 @@ import '../../../core/ui/widgets/spring_artwork_hero.dart';
 import '../../../theme/app_motion.dart';
 import '../../shell/widgets/scrolling_page_header.dart';
 import '../../../core/ui/app_corner.dart';
+import '../../../theme/app_typography.dart';
 
 ImageProvider<Object>? networkPlaylistArtworkProvider(
   String? rawUrl, {
@@ -173,9 +174,9 @@ double _immersivePlaylistHeaderHeight(BuildContext context) {
 TextStyle _playlistDetailTitleStyle(BuildContext context) =>
     DefaultTextStyle.of(context).style.copyWith(
       color: Theme.of(context).colorScheme.onSurface,
-      fontSize: 24,
+      fontSize: AppFontSize.headline,
       height: 1.10,
-      fontWeight: FontWeight.w700,
+      fontWeight: FontWeight.w600,
       letterSpacing: 0,
     );
 
@@ -295,7 +296,7 @@ class PlaylistDetailInfo extends StatelessWidget {
     final resolvedPadding = padding ?? EdgeInsets.fromLTRB(side, 12, side, 6);
     return ColoredBox(
       key: const ValueKey('playlist-detail-info'),
-      color: scheme.surface,
+      color: Theme.of(context).scaffoldBackgroundColor,
       child: Padding(
         padding: resolvedPadding,
         child: Center(
@@ -322,9 +323,9 @@ class PlaylistDetailInfo extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: scheme.onSurfaceVariant,
-                    fontSize: 12.5,
+                    fontSize: AppFontSize.caption,
                     height: 1.35,
-                    fontWeight: FontWeight.w500,
+                    fontWeight: FontWeight.w400,
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -381,7 +382,7 @@ class _DescriptionLongPressTooltipState
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: scheme.onSurfaceVariant.withValues(alpha: 0.9),
-                fontSize: 12.5,
+                fontSize: AppFontSize.caption,
                 height: 1.42,
               ),
             ),
@@ -496,7 +497,7 @@ class ImmersivePlaylistTopBar extends StatelessWidget {
         child: DefaultTextStyle(
           style: TextStyle(
             color: foreground,
-            fontSize: 17,
+            fontSize: AppFontSize.title,
             fontWeight: FontWeight.w600,
             shadows: null,
           ),

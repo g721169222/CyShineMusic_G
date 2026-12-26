@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'morphing_menu_motion.dart';
 import 'morphing_menu_surface.dart';
 import '../app_corner.dart';
+import '../../../theme/app_typography.dart';
 
 export 'morphing_menu_motion.dart' show MorphingMenuMotionStyle;
 
@@ -304,8 +305,8 @@ class _MorphingMenuRoute extends PopupRoute<VoidCallback> {
               final textScaler = MediaQuery.textScalerOf(context);
               final textStyle = Theme.of(context).textTheme.labelLarge
                   ?.copyWith(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w500,
+                    fontSize: AppFontSize.body,
+                    fontWeight: FontWeight.w400,
                     height: 1.35,
                   );
               final itemHeight = math.max(
@@ -410,8 +411,8 @@ class _MorphingMenuTile extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.labelLarge?.copyWith(
                       color: foreground,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w500,
+                      fontSize: AppFontSize.body,
+                      fontWeight: FontWeight.w400,
                       height: 1.35,
                     ),
                   ),

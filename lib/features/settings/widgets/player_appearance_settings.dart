@@ -9,11 +9,22 @@ import 'settings_action.dart';
 
 /// Player options and their lyric typography subsection, expanded on Appearance.
 class PlayerAppearanceSettings extends ConsumerWidget {
-  const PlayerAppearanceSettings({super.key, this.showHeader = true});
+  const PlayerAppearanceSettings({
+    super.key,
+    this.showHeader = true,
+    this.windowGrid = false,
+    this.autofocusFirst = false,
+  });
 
   static const title = '播放界面设置';
 
   final bool showHeader;
+
+  /// 播放器设置悬浮窗：竖屏两列、横屏三列。
+  final bool windowGrid;
+
+  /// 电视遥控：弹窗打开后默认聚焦第一个设置格子。
+  final bool autofocusFirst;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -37,6 +48,8 @@ class PlayerAppearanceSettings extends ConsumerWidget {
             info: prism.Info(label: title, glyph: AppGlyphs.devices),
           ),
         SettingsGroup(
+          portraitColumns: windowGrid ? 2 : null,
+          landscapeColumns: windowGrid ? 3 : null,
           children: [
             SettingsSwitchAction(
               key: const ValueKey('flowing-light-setting'),
@@ -44,6 +57,8 @@ class PlayerAppearanceSettings extends ConsumerWidget {
               title: '动态流光',
               value: options.flowingLight,
               onChanged: notifier.setFlowingLightEnabled,
+              autofocus: autofocusFirst,
+              debugLabel: 'player-settings-first-tile',
             ),
             SettingsSwitchAction(
               key: const ValueKey('square-album-cover-setting'),

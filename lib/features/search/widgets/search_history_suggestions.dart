@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../theme/app_typography.dart';
 import '../search_history_store.dart';
 
 class SearchHistorySuggestions extends ConsumerWidget {
@@ -20,6 +21,7 @@ class SearchHistorySuggestions extends ConsumerWidget {
           '暂无搜索记录',
           style: theme.textTheme.bodyMedium?.copyWith(
             color: scheme.onSurfaceVariant,
+            fontSize: AppFontSize.body,
           ),
         ),
       );
@@ -49,7 +51,12 @@ class SearchHistorySuggestions extends ConsumerWidget {
               color: scheme.onSurfaceVariant,
               size: 20,
             ),
-            title: Text(keyword, maxLines: 1, overflow: TextOverflow.ellipsis),
+            title: Text(
+              keyword,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: AppFontSize.body),
+            ),
             trailing: IconButton(
               tooltip: '删除记录',
               visualDensity: VisualDensity.compact,

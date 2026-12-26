@@ -16,8 +16,11 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/storage/settings_store.dart';
 import '../../core/ui/content_padding.dart';
+import '../../core/ui/widgets/app_glass_surface.dart';
+import '../../core/ui/widgets/header_control_style.dart';
 import '../../core/ui/cover_image_source.dart';
 import '../../theme/app_motion.dart';
+import '../../theme/app_typography.dart';
 import '../discovery/widgets/discovery_spotlight_mini_player.dart';
 import '../player/player_page.dart';
 import '../player/widgets/player_control_color.dart';
@@ -32,6 +35,7 @@ import '../settings/settings_section.dart';
 import 'player_pull_scope.dart';
 import 'player_transition.dart';
 import 'shell_bottom_area.dart';
+import 'adaptive_app_background.dart';
 import 'shell_route_utils.dart';
 import 'shell_toolbar_visibility.dart';
 import 'tab_location_memory.dart';
@@ -923,9 +927,7 @@ class _AppShellState extends ConsumerState<AppShell>
     // Mid-pull: put the player back where it came from instead of navigating.
     if (_pullActive ||
         _settleTarget == 1 ||
-        (_pull.value > 0 &&
-            _settleTarget != 0 &&
-            location != '/player')) {
+        (_pull.value > 0 && _settleTarget != 0 && location != '/player')) {
       _pullActive = false;
       unawaited(_settleClosed());
       return true;
@@ -996,9 +998,7 @@ class _AppShellState extends ConsumerState<AppShell>
       if (isPortraitNavFocusNode(FocusManager.instance.primaryFocus)) {
         _showExitConfirm();
       } else {
-        final searchActive = ref
-            .read(searchControllerProvider)
-            .isSearchActive;
+        final searchActive = ref.read(searchControllerProvider).isSearchActive;
         portraitTabFocusNode(
           portraitTabFor(location: location, searchActive: searchActive),
         ).requestFocus();
@@ -1276,7 +1276,7 @@ class _AppShellState extends ConsumerState<AppShell>
   /// 壳层焦点拦截（仅电视端）：
   /// - 一级页面内容区按上键且无法继续向上走时，焦点回到导航条对应页面按钮；
   /// - 横屏启用左侧迷你播放器时，从右侧内容区按左键进入迷你播放器，
-  ///   默认落在播放/暂停按钮上。
+  ///   默认落在专辑图上（详情页「播放全部」先到同排返回键，再按左键到专辑图）。
   KeyEventResult _handleShellFocusKey(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     if (DeviceKindScope.maybeOf(context) != DeviceKind.tv) {
@@ -1307,6 +1307,17 @@ class _AppShellState extends ConsumerState<AppShell>
     if (key == LogicalKeyboardKey.arrowRight &&
         _landscapeRailActiveFor(widget.location)) {
       final before = FocusManager.instance.primaryFocus;
+      // 上一首/暂停两枚按钮的右键在按钮行内向右移动；
+      // 下一首按钮与专辑封面一致，右键原路返回右侧内容区
+      // （进度条右键用于快进，不会走到这里）。
+      if (identical(before, railMiniPrevFocus)) {
+        railMiniPlayFocus.requestFocus();
+        return KeyEventResult.handled;
+      }
+      if (identical(before, railMiniPlayFocus)) {
+        railMiniNextFocus.requestFocus();
+        return KeyEventResult.handled;
+      }
       if (isRailMiniPlayerFocusNode(before)) {
         returnToRailMiniPlayerReturnFocus(
           fallback: _lastRailEntryContentFocus,
@@ -1326,7 +1337,7 @@ class _AppShellState extends ConsumerState<AppShell>
         final contentLeft = landscapeRailContentLeft(context);
         final beforeRect = _focusGlobalRect(before);
         // 右内容区最左列（首列格子、首列圆形按钮等）按左键直接进入
-        // 迷你播放器播放/暂停键，避免方向键遍历误跳到导航条或其它控件。
+        // 迷你播放器专辑图，避免方向键遍历误跳到导航条或其它控件。
         // 阈值取半个网格列宽：即使内容被居中限宽，首列卡片也在阈值内，
         // 而第二列起始位置一定超过阈值。
         final firstColumnRightEdge =
@@ -1335,23 +1346,26 @@ class _AppShellState extends ConsumerState<AppShell>
           // 详情页顶部行（圆形返回 + 播放全部 + 收藏）整体位于内容区最左侧：
           // 先按几何向左走一步，若落在同一行左侧的内容控件（如「播放全部」
           // 左边的圆形返回键）上就保留；只有左边确实没有内容控件时才进入
-          // 左侧迷你播放器，避免返回键的焦点被迷你播放器截走。
+          // 左侧迷你播放器专辑图，避免返回键的焦点被迷你播放器截走。
           before.focusInDirection(TraversalDirection.left);
-          final leftNow = FocusManager.instance.primaryFocus;
-          final leftRect = _focusGlobalRect(leftNow);
-          final movedToSameRowContent =
-              leftNow != null &&
-              !identical(leftNow, before) &&
-              !isRailMiniPlayerFocusNode(leftNow) &&
-              !isPortraitNavFocusNode(leftNow) &&
-              isUsableContentFocusNode(leftNow) &&
-              leftRect != null &&
-              leftRect.left < beforeRect.left - 0.5 &&
-              (leftRect.center.dy - beforeRect.center.dy).abs() <= 32;
-          if (!movedToSameRowContent) {
-            rememberRailMiniPlayerReturnFocus(before);
-            railMiniPlayFocus.requestFocus();
-          }
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            final now = FocusManager.instance.primaryFocus;
+            final nowRect = _focusGlobalRect(now);
+            final movedToSameRowContent =
+                now != null &&
+                !identical(now, before) &&
+                !isRailMiniPlayerFocusNode(now) &&
+                !isPortraitNavFocusNode(now) &&
+                isUsableContentFocusNode(now) &&
+                nowRect != null &&
+                nowRect.left < beforeRect.left - 0.5 &&
+                (nowRect.center.dy - beforeRect.center.dy).abs() <= 32;
+            if (!movedToSameRowContent) {
+              rememberRailMiniPlayerReturnFocus(before);
+              railMiniCoverFocus.requestFocus();
+            }
+          });
           return KeyEventResult.handled;
         }
         before.focusInDirection(TraversalDirection.left);
@@ -1368,7 +1382,7 @@ class _AppShellState extends ConsumerState<AppShell>
               leftContentArea ||
               !isUsableContentFocusNode(now)) {
             rememberRailMiniPlayerReturnFocus(before);
-            railMiniPlayFocus.requestFocus();
+            railMiniCoverFocus.requestFocus();
           }
         });
         return KeyEventResult.handled;
@@ -1462,6 +1476,14 @@ class _AppShellState extends ConsumerState<AppShell>
     );
     final pageBackground = Theme.of(context).scaffoldBackgroundColor;
     final isPlayer = widget.location == '/player';
+    if (ref.read(adaptiveBackgroundObscuredProvider) != isPlayer) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          ref.read(adaptiveBackgroundObscuredProvider.notifier).state =
+              isPlayer;
+        }
+      });
+    }
     final toolbarTravelExtent = _bottomToolbarTravelExtent(context);
     final landscapeRailContent = _landscapeRailActiveFor(contentLocation);
 
@@ -1581,7 +1603,19 @@ class _AppShellState extends ConsumerState<AppShell>
                             bottom:
                                 12 + MediaQuery.viewPaddingOf(context).bottom,
                             width: landscapeRailWidth(context),
-                            child: const DiscoverySpotlightMiniPlayer(),
+                            // 与竖屏底部迷你播放器一致：上滑同样驱动播放页
+                            // 展开/收起过渡，而不只能点击打开。
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onVerticalDragStart: (_) =>
+                                  _pullGestures.onStart(),
+                              onVerticalDragUpdate: (details) =>
+                                  _pullGestures.onUpdate(details.delta.dy),
+                              onVerticalDragEnd: (details) => _pullGestures
+                                  .onEnd(details.velocity.pixelsPerSecond.dy),
+                              onVerticalDragCancel: _pullGestures.onCancel,
+                              child: const DiscoverySpotlightMiniPlayer(),
+                            ),
                           ),
                         _buildPlayerLayer(isPlayer),
                         Positioned(
@@ -1759,6 +1793,9 @@ class _AppShellState extends ConsumerState<AppShell>
 
   Widget _buildExitConfirmOverlay(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final dialogBackground =
+        Theme.of(context).dialogTheme.backgroundColor ??
+        scheme.surfaceContainerHigh;
     final visible = _exitConfirmVisible;
     return Positioned.fill(
       key: const ValueKey('shell-exit-confirm'),
@@ -1779,27 +1816,45 @@ class _AppShellState extends ConsumerState<AppShell>
                 child: Listener(
                   behavior: HitTestBehavior.opaque,
                   child: Center(
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _ExitConfirmCapsule(
-                          label: '取消退出',
-                          focusNode: _exitCancelFocus,
-                          otherFocusNode: _exitConfirmFocus,
-                          backgroundColor: scheme.surfaceContainerHighest,
-                          foregroundColor: scheme.onSurface,
-                          onTap: _cancelExitConfirm,
-                        ),
-                        const SizedBox(width: 20),
-                        _ExitConfirmCapsule(
-                          label: '确认退出',
-                          focusNode: _exitConfirmFocus,
-                          otherFocusNode: _exitCancelFocus,
-                          backgroundColor: scheme.error,
-                          foregroundColor: scheme.onError,
-                          onTap: () => unawaited(_forceExitApp()),
-                        ),
-                      ],
+                    child: Container(
+                      // 两个按钮整体背后的圆角矩形底框：上下左右统一留 30dp。
+                      padding: const EdgeInsets.all(30),
+                      decoration: BoxDecoration(
+                        color: dialogBackground,
+                        borderRadius: BorderRadius.circular(appRectRadius),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.12),
+                            blurRadius: 20,
+                            offset: const Offset(0, 8),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _ExitConfirmCapsule(
+                            label: '取消退出',
+                            focusNode: _exitCancelFocus,
+                            otherFocusNode: _exitConfirmFocus,
+                            backgroundColor: capsuleControlFill(context),
+                            foregroundColor: scheme.onSurface,
+                            border: miniPlayerSurfaceBorder(context),
+                            onTap: _cancelExitConfirm,
+                          ),
+                          const SizedBox(width: 20),
+                          _ExitConfirmCapsule(
+                            label: '确认退出',
+                            focusNode: _exitConfirmFocus,
+                            otherFocusNode: _exitCancelFocus,
+                            backgroundColor: scheme.error.withValues(
+                              alpha: kAppControlSurfaceOpacity,
+                            ),
+                            foregroundColor: scheme.onError,
+                            onTap: () => unawaited(_forceExitApp()),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -1928,6 +1983,7 @@ class _ExitConfirmCapsule extends StatelessWidget {
     required this.backgroundColor,
     required this.foregroundColor,
     required this.onTap,
+    this.border,
   });
 
   final String label;
@@ -1936,10 +1992,11 @@ class _ExitConfirmCapsule extends StatelessWidget {
   final Color backgroundColor;
   final Color foregroundColor;
   final VoidCallback onTap;
+  final BorderSide? border;
 
   @override
   Widget build(BuildContext context) {
-    // 与详情页「播放全部」胶囊保持完全一致的尺寸与字号。
+    // 与详情页「播放全部」胶囊保持一致的尺寸；退出按钮文字固定 22 号。
     final width = PlaylistDetailLandscapeHeader.capsuleWidth(context);
     const height = PlaylistDetailLandscapeHeader.capsuleHeight;
     return FocusableTap(
@@ -1954,33 +2011,54 @@ class _ExitConfirmCapsule extends StatelessWidget {
         LogicalKeyboardKey.arrowUp: focusNode,
         LogicalKeyboardKey.arrowDown: focusNode,
       },
-      child: SizedBox(
-        width: width,
-        height: height,
-        child: Material(
-          color: backgroundColor,
-          elevation: 6,
-          shadowColor: Colors.black.withValues(alpha: 0.26),
-          borderRadius: pillBorderRadius,
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            canRequestFocus: false,
-            onTap: onTap,
-            borderRadius: pillBorderRadius,
-            child: Center(
-              child: Text(
-                label,
-                maxLines: 1,
-                style: TextStyle(
-                  color: foregroundColor,
-                  fontSize: PlaylistDetailLandscapeHeader.capsuleFontSize,
-                  fontWeight: FontWeight.w600,
-                  height: 1.1,
+      child: Builder(
+        builder: (context) {
+          final glass = appLiquidGlassEnabled(context);
+          final scheme = Theme.of(context).colorScheme;
+          final resolvedForeground = glass
+              ? (border == null ? scheme.error : scheme.onSurface)
+              : foregroundColor;
+          Widget capsule = Material(
+            color: glass ? Colors.transparent : backgroundColor,
+            elevation: glass
+                ? 0
+                : border != null
+                ? 0
+                : 6,
+            shadowColor: border != null
+                ? Colors.transparent
+                : Colors.black.withValues(alpha: 0.26),
+            shape: StadiumBorder(
+              side: glass ? BorderSide.none : (border ?? BorderSide.none),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              canRequestFocus: false,
+              onTap: onTap,
+              borderRadius: pillBorderRadius,
+              child: Center(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: resolvedForeground,
+                    fontSize: AppFontSize.headline,
+                    fontWeight: FontWeight.w600,
+                    height: 1.1,
+                  ),
                 ),
               ),
             ),
-          ),
-        ),
+          );
+          if (glass) {
+            capsule = appLiveGlassSurface(
+              context,
+              borderRadius: pillBorderRadius,
+              child: capsule,
+            );
+          }
+          return SizedBox(width: width, height: height, child: capsule);
+        },
       ),
     );
   }

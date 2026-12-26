@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/app_info.dart';
 import '../../core/ui/app_circular_loading_indicator.dart';
 import '../../theme/app_motion.dart';
+import '../../theme/app_typography.dart';
 import 'jinrishici_client.dart';
 import 'startup_logo.dart';
 
@@ -118,94 +119,100 @@ class _StartupLoading extends StatelessWidget {
     final author = poem.author?.trim();
     final attribution = author == null || author.isEmpty ? null : '-- $author';
 
-    return Scaffold(
-      backgroundColor: scheme.surface,
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          const _StartupBackdrop(),
-          Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const StartupLogo(size: 124),
-                const SizedBox(height: 28),
-                Text(
-                  '栖弦·G',
-                  style: theme.textTheme.headlineMedium?.copyWith(
-                    color: scheme.onSurface,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 38,
-                    letterSpacing: 0,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 320),
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 260),
-                    switchInCurve: AppMotion.emphasizedDecelerate,
-                    switchOutCurve: Curves.easeOutCubic,
-                    child: Column(
-                      key: ValueKey('${poem.content}:${attribution ?? ''}'),
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          poem.content,
-                          textAlign: TextAlign.center,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                            fontWeight: FontWeight.w500,
-                            height: 1.45,
-                          ),
-                        ),
-                        if (attribution != null) ...[
-                          const SizedBox(height: 8),
-                          Text(
-                            attribution,
-                            textAlign: TextAlign.center,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              color: scheme.onSurfaceVariant.withValues(
-                                alpha: 0.74,
-                              ),
-                              fontWeight: FontWeight.w500,
-                              letterSpacing: 0,
-                            ),
-                          ),
-                        ],
-                      ],
+    return appUnscaledText(
+      context,
+      child: Scaffold(
+        backgroundColor: scheme.surface,
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            const _StartupBackdrop(),
+            Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const StartupLogo(size: 124),
+                  const SizedBox(height: 28),
+                  Text(
+                    '栖弦·G',
+                    style: theme.textTheme.headlineMedium?.copyWith(
+                      color: scheme.onSurface,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 38,
+                      letterSpacing: 0,
                     ),
                   ),
-                ),
-                const SizedBox(height: 50),
-                const AppCircularLoadingIndicator(),
-              ],
+                  const SizedBox(height: 10),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 320),
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 260),
+                      switchInCurve: AppMotion.emphasizedDecelerate,
+                      switchOutCurve: Curves.easeOutCubic,
+                      child: Column(
+                        key: ValueKey('${poem.content}:${attribution ?? ''}'),
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            poem.content,
+                            textAlign: TextAlign.center,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w400,
+                              height: 1.45,
+                            ),
+                          ),
+                          if (attribution != null) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              attribution,
+                              textAlign: TextAlign.center,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: scheme.onSurfaceVariant.withValues(
+                                  alpha: 0.74,
+                                ),
+                                fontSize: 12,
+                                fontWeight: FontWeight.w400,
+                                letterSpacing: 0,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 50),
+                  const AppCircularLoadingIndicator(),
+                ],
+              ),
             ),
-          ),
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 20),
-                child: Text(
-                  versionLabel,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: scheme.onSurfaceVariant.withValues(alpha: 0.62),
-                    fontWeight: FontWeight.w500,
-                    letterSpacing: 1.2,
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 20),
+                  child: Text(
+                    versionLabel,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: scheme.onSurfaceVariant.withValues(alpha: 0.62),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w400,
+                      letterSpacing: 1.2,
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

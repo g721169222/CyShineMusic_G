@@ -251,6 +251,7 @@ class _ExpandingHeaderSearchState extends State<ExpandingHeaderSearch>
                                     width: _searchButtonSize,
                                     child: prism.TonalButtonTheme(
                                       size: prism.TonalButtonSize.bar,
+                                      glass: prism.LiquidGlassScope.of(context),
                                       child: prism.ElasticPress(
                                         child: prism.IconButton(
                                           tooltip: widget.expanded

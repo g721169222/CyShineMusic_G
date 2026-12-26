@@ -18,6 +18,7 @@ import 'widgets/player_layout.dart';
 import 'widgets/player_track_heading.dart';
 import 'widgets/top_chrome_row.dart';
 import 'widgets/transport_bar.dart';
+import '../../theme/app_typography.dart';
 
 class PlayerPage extends ConsumerStatefulWidget {
   const PlayerPage({
@@ -402,8 +403,8 @@ class _EmptyPlayer extends StatelessWidget {
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: scheme.onSurface,
-                fontSize: 18,
-                fontWeight: FontWeight.w500,
+                fontSize: AppFontSize.title,
+                fontWeight: FontWeight.w400,
               ),
             ),
           ],

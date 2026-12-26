@@ -19,7 +19,9 @@ import '../../shell/widgets/portrait_top_nav.dart';
 import '../../../core/ui/app_corner.dart';
 import '../../../core/ui/discovery_focus.dart';
 import '../../../core/ui/focusable_tap.dart';
+import '../../../core/ui/widgets/app_glass_surface.dart';
 import '../../../core/ui/widgets/header_control_style.dart';
+import '../../../theme/app_typography.dart';
 
 /// 横屏推荐页最左侧两列的竖向迷你播放器（宽度等于两列格子加列间距）：
 /// 从上到下依次为专辑图、歌名、歌手名、迷你歌词栏（按剩余高度自适应行数）、
@@ -179,39 +181,61 @@ class DiscoverySpotlightMiniPlayer extends ConsumerWidget {
           BorderSide? side,
         }) {
           final enabled = onTap != null;
+          final glass = appLiquidGlassEnabled(context);
+          Widget button = Material(
+            color: glass
+                ? Colors.transparent
+                : enabled
+                ? (color ?? scheme.onSurface.withValues(alpha: 0.10))
+                : (color ??
+                      scheme.onSurface
+                          .withValues(alpha: 0.05)
+                          .withValues(alpha: 0.35)),
+            shape: CircleBorder(
+              side: glass ? BorderSide.none : (side ?? BorderSide.none),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onTap,
+              customBorder: const CircleBorder(),
+              child: SizedBox.square(
+                dimension: size,
+                child: Center(child: child),
+              ),
+            ),
+          );
+          if (glass) {
+            button = appLiveGlassSurface(
+              context,
+              borderRadius: BorderRadius.circular(size / 2),
+              child: button,
+            );
+          }
           // 圆形控制按钮：遥控器选中画圆形高亮框，确认键触发；上键到进度条。
+          // 左键在按钮行内回退，右键依次前进；最右侧下一首的右键与
+          // 专辑封面一致，返回右侧内容区；下键留在当前按钮上。
+          final targets = <LogicalKeyboardKey, FocusNode>{
+            LogicalKeyboardKey.arrowUp: railMiniProgressFocus,
+            LogicalKeyboardKey.arrowDown: focusNode,
+          };
+          if (identical(focusNode, railMiniPrevFocus)) {
+            targets[LogicalKeyboardKey.arrowLeft] = railMiniPrevFocus;
+            targets[LogicalKeyboardKey.arrowRight] = railMiniPlayFocus;
+          } else if (identical(focusNode, railMiniPlayFocus)) {
+            targets[LogicalKeyboardKey.arrowLeft] = railMiniPrevFocus;
+            targets[LogicalKeyboardKey.arrowRight] = railMiniNextFocus;
+          } else if (identical(focusNode, railMiniNextFocus)) {
+            targets[LogicalKeyboardKey.arrowLeft] = railMiniPlayFocus;
+            // 不拦截右键：与专辑封面一致，交给壳层返回右侧内容区。
+          }
           return TvButtonFocus(
             onPressed: onTap,
             focusNode: focusNode,
             focusable: true,
-            focusTargets: {
-              LogicalKeyboardKey.arrowUp: railMiniProgressFocus,
-              // 下键留在当前按钮上，焦点不能飞出迷你播放器控制区。
-              LogicalKeyboardKey.arrowDown: focusNode,
-            },
+            focusTargets: targets,
             borderRadius: BorderRadius.circular(size),
             borderPadding: 2,
-            child: Tooltip(
-              message: tooltip,
-              child: Material(
-                color: enabled
-                    ? (color ?? scheme.onSurface.withValues(alpha: 0.10))
-                    : (color ??
-                          scheme.onSurface
-                              .withValues(alpha: 0.05)
-                              .withValues(alpha: 0.35)),
-                shape: CircleBorder(side: side ?? BorderSide.none),
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  onTap: onTap,
-                  customBorder: const CircleBorder(),
-                  child: SizedBox.square(
-                    dimension: size,
-                    child: Center(child: child),
-                  ),
-                ),
-              ),
-            ),
+            child: Tooltip(message: tooltip, child: button),
           );
         }
 
@@ -230,8 +254,8 @@ class DiscoverySpotlightMiniPlayer extends ConsumerWidget {
                   color: track == null
                       ? scheme.onSurfaceVariant.withValues(alpha: 0.72)
                       : scheme.onSurface,
-                  fontSize: roomy ? 17 : 15,
-                  fontWeight: FontWeight.w700,
+                  fontSize: roomy ? AppFontSize.title : AppFontSize.body,
+                  fontWeight: FontWeight.w600,
                   height: 1.2,
                 ),
                 textAlign: TextAlign.center,
@@ -245,8 +269,8 @@ class DiscoverySpotlightMiniPlayer extends ConsumerWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: scheme.onSurfaceVariant,
-                  fontSize: roomy ? 13.5 : 12.5,
-                  fontWeight: FontWeight.w500,
+                  fontSize: roomy ? AppFontSize.body : AppFontSize.caption,
+                  fontWeight: FontWeight.w400,
                   height: 1.25,
                 ),
                 textAlign: TextAlign.center,
@@ -277,6 +301,8 @@ class DiscoverySpotlightMiniPlayer extends ConsumerWidget {
                     onTap: canControl && vm.canPrev
                         ? controller.playPrevious
                         : null,
+                    color: capsuleControlFill(context),
+                    side: miniPlayerSurfaceBorder(context),
                     child: Icon(
                       Icons.skip_previous_rounded,
                       size: skipIconSize,
@@ -294,12 +320,11 @@ class DiscoverySpotlightMiniPlayer extends ConsumerWidget {
                         : vm.playing
                         ? '暂停'
                         : '播放',
-                    // 与「收藏歌单」胶囊一致的背景与描边。
-                    color: capsuleControlFill(context),
-                    side: miniPlayerSurfaceBorder(context),
                     onTap: canControl
                         ? (vm.ended ? controller.replay : controller.toggle)
                         : null,
+                    color: capsuleControlFill(context),
+                    side: miniPlayerSurfaceBorder(context),
                     child: playIcon,
                   ),
                   SizedBox(width: gap),
@@ -310,6 +335,8 @@ class DiscoverySpotlightMiniPlayer extends ConsumerWidget {
                     onTap: canControl && vm.canNext
                         ? controller.playNext
                         : null,
+                    color: capsuleControlFill(context),
+                    side: miniPlayerSurfaceBorder(context),
                     child: Icon(
                       Icons.skip_next_rounded,
                       size: skipIconSize,
@@ -324,18 +351,24 @@ class DiscoverySpotlightMiniPlayer extends ConsumerWidget {
           ),
         );
 
-        final card = Container(
-          width: width,
-          height: height,
-          decoration: BoxDecoration(
-            color: scheme.surfaceContainerHigh,
-            borderRadius: BorderRadius.circular(appRectRadius),
-            border: Border.all(
-              color: scheme.outlineVariant.withValues(alpha: 0.32),
-            ),
-          ),
-          child: content,
-        );
+        final card = appLiquidGlassEnabled(context)
+            ? appLiveGlassSurface(
+                context,
+                borderRadius: BorderRadius.circular(appRectRadius),
+                child: SizedBox(width: width, height: height, child: content),
+              )
+            : Container(
+                width: width,
+                height: height,
+                decoration: BoxDecoration(
+                  color: miniPlayerSurfaceFill(context),
+                  borderRadius: BorderRadius.circular(appRectRadius),
+                  border: Border.fromBorderSide(
+                    miniPlayerSurfaceBorder(context),
+                  ),
+                ),
+                child: content,
+              );
         final transition = PlayerTransitionScope.maybeOf(context);
         return RepaintBoundary(
           key: transition?.surfaceKey,
@@ -349,7 +382,12 @@ class DiscoverySpotlightMiniPlayer extends ConsumerWidget {
                         .toDouble();
                     return Opacity(
                       opacity: 1 - PlayerMotion.interval(p, 0, 0.20),
-                      child: child,
+                      // 与竖屏迷你播放器保持同一套切换动画：随播放页表面
+                      // 展开/收起同步上移并淡出，或回落并淡入。
+                      child: Transform.translate(
+                        offset: Offset(0, -p * (transition.travel)),
+                        child: child,
+                      ),
                     );
                   },
                   child: card,
@@ -362,7 +400,7 @@ class DiscoverySpotlightMiniPlayer extends ConsumerWidget {
 
 /// 横屏竖向迷你播放器里的迷你歌词栏。
 ///
-/// 字号固定 12.5，单条歌词超宽时自动换行、绝不省略。可用高度按整行数
+/// 字号固定 14，单条歌词超宽时自动换行、绝不省略。可用高度按整行数
 /// 强制吸附到 0 / 2 / 4 / 6 行（最多 6 行）：
 /// - 0 行：连 1 句完整歌词都放不下，不显示迷你歌词；
 /// - 2 行：只显示当前高亮这一句；单行放得下就在 2 行区域内上下居中，
@@ -378,7 +416,7 @@ class _RailMiniLyrics extends ConsumerStatefulWidget {
 }
 
 class _RailMiniLyricsState extends ConsumerState<_RailMiniLyrics> {
-  static const double _fontSize = 12.5;
+  static const double _fontSize = AppFontSize.body;
   static const double _heightFactor = 1.3;
   static const Duration _scrollDuration = Duration(milliseconds: 380);
   static const int _maxRows = 6;
@@ -445,7 +483,7 @@ class _RailMiniLyricsState extends ConsumerState<_RailMiniLyrics> {
         _measuredScale == scale) {
       return;
     }
-    final style = _style(const Color(0xFFFFFFFF), FontWeight.w500);
+    final style = _style(const Color(0xFFFFFFFF), FontWeight.w400);
     final heights = <double>[];
     final prefix = <double>[];
     var total = 0.0;
@@ -529,7 +567,7 @@ class _RailMiniLyricsState extends ConsumerState<_RailMiniLyrics> {
         _measure(width, textScaler, direction);
         final lines = vm.lyrics.lines;
         final activeIndex = vm.activeIndex.clamp(0, lines.length - 1);
-        final activeStyle = _style(scheme.onSurface, FontWeight.w700);
+        final activeStyle = _style(scheme.onSurface, FontWeight.w600);
         // 高亮句按高亮字重实测：超过 1 行即换行显示，最多占 2 行。
         final activeHeight = _measureTextHeight(
           lines[activeIndex].text,
@@ -602,7 +640,7 @@ class _RailMiniLyricsState extends ConsumerState<_RailMiniLyrics> {
                       text: lines[index].text,
                       style: _style(
                         color,
-                        active ? FontWeight.w700 : FontWeight.w500,
+                        active ? FontWeight.w600 : FontWeight.w400,
                       ),
                       maxLines: active ? 2 : null,
                     ),
@@ -697,8 +735,8 @@ class _SpotlightProgress extends ConsumerWidget {
         : 0.0;
     final timeStyle = TextStyle(
       color: colorScheme.onSurfaceVariant.withValues(alpha: 0.85),
-      fontSize: 10.5,
-      fontWeight: FontWeight.w500,
+      fontSize: AppFontSize.caption,
+      fontWeight: FontWeight.w400,
       height: 1.1,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
@@ -717,44 +755,51 @@ class _SpotlightProgress extends ConsumerWidget {
     }
 
     // 遥控器：横屏迷你播放器进度条可获得焦点，左右键调进度，不响应确认键。
-    return FocusableTap(
-      focusable: true,
-      enableActivate: false,
-      onTap: null,
-      focusNode: railMiniProgressFocus,
-      debugLabel: 'rail-mini-progress',
-      borderRadius: BorderRadius.circular(kPillCornerRadius),
-      borderPadding: 3,
-      // 遥控器左右键都用于快退/快进，由本控件消费，焦点不会移出进度条；
-      // 只有上下键会离开进度条（上=封面、下=播放/暂停）。
-      keyActions: {
-        LogicalKeyboardKey.arrowLeft: () => seekBy(-1),
-        LogicalKeyboardKey.arrowRight: () => seekBy(1),
-        LogicalKeyboardKey.arrowUp: () => railMiniCoverFocus.requestFocus(),
-        LogicalKeyboardKey.arrowDown: () => railMiniPlayFocus.requestFocus(),
-      },
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(kPillCornerRadius),
-            child: LinearProgressIndicator(
-              value: progress,
-              minHeight: 3.5,
-              backgroundColor: colorScheme.onSurface.withValues(alpha: 0.14),
-              valueColor: AlwaysStoppedAnimation(colorScheme.onSurfaceVariant),
+    // 焦点框只包住进度条本身，左右两侧的时间文字不纳入焦点范围。
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FocusableTap(
+          focusable: true,
+          enableActivate: false,
+          onTap: null,
+          focusNode: railMiniProgressFocus,
+          debugLabel: 'rail-mini-progress',
+          borderRadius: BorderRadius.circular(kPillCornerRadius),
+          borderPadding: 3,
+          // 遥控器左右键都用于快退/快进，由本控件消费，焦点不会移出进度条；
+          // 只有上下键会离开进度条（上=封面、下=播放/暂停）。
+          keyActions: {
+            LogicalKeyboardKey.arrowLeft: () => seekBy(-1),
+            LogicalKeyboardKey.arrowRight: () => seekBy(1),
+            LogicalKeyboardKey.arrowUp: () => railMiniCoverFocus.requestFocus(),
+            LogicalKeyboardKey.arrowDown: () =>
+                railMiniPlayFocus.requestFocus(),
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(kPillCornerRadius),
+              child: LinearProgressIndicator(
+                value: progress,
+                minHeight: 3.5,
+                backgroundColor: colorScheme.onSurface.withValues(alpha: 0.14),
+                valueColor: AlwaysStoppedAnimation(
+                  colorScheme.onSurfaceVariant,
+                ),
+              ),
             ),
           ),
-          const SizedBox(height: 4),
-          Row(
-            children: [
-              Text(_formatDuration(data.position), style: timeStyle),
-              const Spacer(),
-              Text(_formatDuration(data.duration), style: timeStyle),
-            ],
-          ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            Text(_formatDuration(data.position), style: timeStyle),
+            const Spacer(),
+            Text(_formatDuration(data.duration), style: timeStyle),
+          ],
+        ),
+      ],
     );
   }
 }

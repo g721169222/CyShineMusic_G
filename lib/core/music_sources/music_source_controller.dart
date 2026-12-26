@@ -436,6 +436,23 @@ class MusicSourceController extends AsyncNotifier<MusicSourceState> {
     }
   });
 
+  /// 调整已启用音源的优先级顺序：offset 为 -1 上移、1 下移。
+  /// 启用顺序同时决定在线播放时尝试音源的先后顺序。
+  Future<void> moveEnabled(String id, int offset) => _change(() async {
+    if (offset == 0) return;
+    final current = await future;
+    final from = current.enabledIds.indexOf(id);
+    if (from < 0) return;
+    final to = from + offset;
+    if (to < 0 || to >= current.enabledIds.length) return;
+    final ids = [...current.enabledIds];
+    final moved = ids.removeAt(from);
+    ids.insert(to, moved);
+    final next = current.copyWith(enabledIds: List.unmodifiable(ids));
+    state = AsyncData(next);
+    await _store.save(next);
+  });
+
   Future<void> _validateInactive(MusicSourceRecord record) async {
     final current = await future;
     state = AsyncData(current.copyWith(activatingId: record.id));

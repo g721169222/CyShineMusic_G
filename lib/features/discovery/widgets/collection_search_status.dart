@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../theme/app_typography.dart';
 
 /// Keeps the loaded search range visible without adding another input field.
 class CollectionSearchStatus extends StatelessWidget {
@@ -26,7 +27,7 @@ class CollectionSearchStatus extends StatelessWidget {
               child: Text(
                 caption,
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: AppFontSize.caption,
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),

@@ -74,7 +74,7 @@ class _NativeSearchFieldState extends State<NativeSearchField> {
       cursorColor: scheme.primary,
       style: base?.copyWith(
         color: scheme.onSurface,
-        fontWeight: FontWeight.w500,
+        fontWeight: FontWeight.w400,
         height: 1.1,
       ),
       decoration: InputDecoration(
@@ -87,7 +87,7 @@ class _NativeSearchFieldState extends State<NativeSearchField> {
         hintText: '搜索歌曲、艺人、歌单、专辑',
         hintStyle: base?.copyWith(
           color: scheme.onSurfaceVariant.withValues(alpha: 0.76),
-          fontWeight: FontWeight.w500,
+          fontWeight: FontWeight.w400,
           height: 1.1,
         ),
         prefixIcon: Icon(
@@ -107,6 +107,9 @@ class _NativeSearchFieldState extends State<NativeSearchField> {
     Widget capsule = CapsuleSurface(
       padding: const EdgeInsets.symmetric(horizontal: 10),
       radius: kPillCornerRadius,
+      // 小米系统搜索框：浅色模式浅灰填充，深色模式与卡片同色。
+      fillColor: scheme.surfaceContainerHighest,
+      glass: true,
       child: SizedBox(height: 40, child: field),
     );
     if (isTv) {
@@ -141,6 +144,7 @@ class _NativeSearchFieldState extends State<NativeSearchField> {
             child: Center(
               child: prism.TonalButtonTheme(
                 size: prism.TonalButtonSize.bar,
+                glass: prism.LiquidGlassScope.of(context),
                 child: prism.ElasticPress(
                   child: prism.IconButton(
                     key: const ValueKey('search-inline-clear'),

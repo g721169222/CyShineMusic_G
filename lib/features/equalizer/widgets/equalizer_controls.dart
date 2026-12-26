@@ -4,6 +4,7 @@ import 'package:prism_ui/icons/icons.dart';
 
 import '../../settings/widgets/settings_action.dart';
 import '../equalizer_store.dart';
+import '../../../theme/app_typography.dart';
 
 class EqualizerValueSlider extends StatelessWidget {
   const EqualizerValueSlider({
@@ -33,13 +34,18 @@ class EqualizerValueSlider extends StatelessWidget {
       children: [
         Row(
           children: [
-            Expanded(child: Text(label, style: const TextStyle(fontSize: 15))),
+            Expanded(
+              child: Text(
+                label,
+                style: const TextStyle(fontSize: AppFontSize.body),
+              ),
+            ),
             const SizedBox(width: 8),
             Text(
               valueLabel,
               style: TextStyle(
                 color: scheme.primary,
-                fontSize: 14,
+                fontSize: AppFontSize.body,
                 fontWeight: FontWeight.w600,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
@@ -113,13 +119,16 @@ class EqualizerBandsSection extends StatelessWidget {
                         color: scheme.onSurfaceVariant,
                       ),
                       const SizedBox(height: 12),
-                      const Text('暂无滤波频段', style: TextStyle(fontSize: 15)),
+                      const Text(
+                        '暂无滤波频段',
+                        style: TextStyle(fontSize: AppFontSize.body),
+                      ),
                       const SizedBox(height: 6),
                       Text(
                         '选择声音预设，或添加频段自行调节',
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          fontSize: 13,
+                          fontSize: AppFontSize.body,
                           color: scheme.onSurfaceVariant,
                         ),
                       ),
@@ -186,7 +195,7 @@ class _BandSlider extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: valueColor,
-              fontSize: 12,
+              fontSize: AppFontSize.caption,
               fontWeight: FontWeight.w600,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
@@ -214,7 +223,7 @@ class _BandSlider extends StatelessWidget {
           Text(
             frequency,
             style: TextStyle(
-              fontSize: 12,
+              fontSize: AppFontSize.caption,
               color: scheme.onSurfaceVariant,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),

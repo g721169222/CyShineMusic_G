@@ -1,15 +1,18 @@
-import 'widgets/color_style_row.dart';
+import 'widgets/font_scale_row.dart';
+import 'widgets/corner_radius_row.dart';
 import 'widgets/settings_sheet.dart';
+import 'widgets/adaptive_background_settings.dart';
+import 'widgets/button_style_settings.dart';
 import 'widgets/theme_color_settings.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../../core/app_info.dart';
@@ -20,7 +23,6 @@ import '../../core/services/permission_service.dart';
 import '../../core/services/storage_browser_service.dart';
 import '../../core/storage/settings_store.dart';
 import '../../core/storage/settings_backup_service.dart';
-import '../../core/ui/app_corner.dart';
 import '../../core/ui/app_toast.dart';
 import '../../core/ui/discovery_focus.dart';
 import '../../core/ui/content_padding.dart';
@@ -36,6 +38,7 @@ import 'widgets/settings_action.dart';
 import 'widgets/settings_menu.dart';
 import 'widgets/storage_permission_card.dart';
 import 'widgets/storage_folder_picker_sheet.dart';
+import '../../theme/app_typography.dart';
 
 bool _isLandscape(BuildContext context) =>
     MediaQuery.orientationOf(context) == Orientation.landscape;
@@ -64,66 +67,6 @@ class SettingsPage extends ConsumerWidget {
   const SettingsPage({super.key, this.section});
 
   final SettingsSection? section;
-
-  Future<void> _editCornerRadius(
-    BuildContext context,
-    WidgetRef ref,
-    double current,
-  ) async {
-    final controller = TextEditingController(text: current.round().toString());
-    final value = await showDialog<double>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('圆角尺寸'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            TextField(
-              controller: controller,
-              autofocus: true,
-              keyboardType: const TextInputType.numberWithOptions(),
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: const InputDecoration(
-                labelText: '圆角半径（dp）',
-                helperText: '范围 0 ~ 40，默认 10',
-              ),
-              onSubmitted: (text) {
-                final parsed = double.tryParse(text.trim());
-                if (parsed != null) Navigator.of(dialogContext).pop(parsed);
-              },
-            ),
-            const SizedBox(height: 12),
-            Text(
-              '小于 10 的小圆角已统一为全圆胶囊，其余圆角矩形都用这里的半径。',
-              style: TextStyle(
-                fontSize: 12,
-                color: Theme.of(dialogContext).colorScheme.onSurfaceVariant,
-                height: 1.35,
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(
-              dialogContext,
-            ).pop(double.tryParse(controller.text.trim())),
-            child: const Text('确定'),
-          ),
-        ],
-      ),
-    );
-    controller.dispose();
-    if (value == null) return;
-    await ref
-        .read(settingsProvider.notifier)
-        .setAppCornerRadius(normalizeAppRectRadius(value));
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -227,26 +170,6 @@ class SettingsPage extends ConsumerWidget {
                               );
                             },
                           ),
-                        if (section == null) ...[
-                          const SizedBox(height: 10),
-                          SettingsCard(
-                            children: [
-                              SettingsAction(
-                                key: const ValueKey('app-corner-radius'),
-                                icon: Icons.rounded_corner_rounded,
-                                title: '圆角尺寸',
-                                subtitle: '全应用圆角矩形统一使用',
-                                value: '${settings.appCornerRadius.round()} dp',
-                                trailing: Symbols.chevron_right,
-                                onTap: () => _editCornerRadius(
-                                  context,
-                                  ref,
-                                  settings.appCornerRadius,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
                         if (section == SettingsSection.network)
                           MusicSourcePanel(
                             claimThirdLevelFocus: false,
@@ -343,7 +266,8 @@ class SettingsPage extends ConsumerWidget {
                                 icon: Icons.timer_outlined,
                                 title: '自动进入播放器',
                                 options: [
-                                  for (final seconds in const [0, 5, 8, 10, 15])
+                                  for (final seconds
+                                      in kAutoOpenPlayerSecondsOptions)
                                     SettingsMenuOption(
                                       id: '$seconds',
                                       label: seconds == 0 ? '关闭' : '$seconds 秒',
@@ -362,7 +286,8 @@ class SettingsPage extends ConsumerWidget {
                                 icon: Icons.my_location_rounded,
                                 title: '定位当前音乐',
                                 options: [
-                                  for (final seconds in const [0, 5, 8, 10, 15])
+                                  for (final seconds
+                                      in kFocusCurrentSongSecondsOptions)
                                     SettingsMenuOption(
                                       id: '$seconds',
                                       label: seconds == 0 ? '关闭' : '$seconds 秒',
@@ -564,7 +489,10 @@ class SettingsPage extends ConsumerWidget {
                                 ],
                               ),
                               const ThemeColorSettings(),
-                              const ColorStyleSettings(),
+                              const ButtonStyleSettings(),
+                              const AdaptiveBackgroundSettings(),
+                              const FontScaleSettings(),
+                              const CornerRadiusSettings(),
                             ],
                           ),
                         if (section == SettingsSection.debug)
@@ -572,12 +500,29 @@ class SettingsPage extends ConsumerWidget {
                             back: true,
                             title: null,
                             children: [
+                              SettingsAction(
+                                key: const ValueKey('export-settings'),
+                                icon: Icons.file_upload_outlined,
+                                title: '导出配置',
+                                value: '包含设置和音源',
+                                trailing: Symbols.chevron_right,
+                                autofocus: wantsSecondFocus,
+                                debugLabel: 'settings-second-first-row',
+                                onTap: () =>
+                                    unawaited(_exportSettings(context, ref)),
+                              ),
+                              SettingsAction(
+                                key: const ValueKey('import-settings'),
+                                icon: Icons.file_download_outlined,
+                                title: '导入配置',
+                                value: '从 JSON 文件恢复',
+                                trailing: Symbols.chevron_right,
+                                onTap: () =>
+                                    unawaited(_importSettings(context, ref)),
+                              ),
                               SettingsMenuAction(
                                 key: const ValueKey('network-adapter-menu'),
                                 menuId: 'network-adapter-menu',
-                                // 数据管理页默认焦点落在第一格「网络适配器」。
-                                autofocus: wantsSecondFocus,
-                                debugLabel: 'settings-second-first-row',
                                 icon: Icons.cable_rounded,
                                 title: '网络适配器',
                                 options: [
@@ -597,31 +542,6 @@ class SettingsPage extends ConsumerWidget {
                               ),
                             ],
                           ),
-                        if (section == SettingsSection.debug)
-                          const SizedBox(height: 10),
-                        if (section == SettingsSection.debug)
-                          SettingsCard(
-                            children: [
-                              SettingsAction(
-                                key: const ValueKey('export-settings'),
-                                icon: Icons.file_upload_outlined,
-                                title: '导出配置',
-                                value: '包含设置和音源',
-                                trailing: Symbols.chevron_right,
-                                onTap: () =>
-                                    unawaited(_exportSettings(context, ref)),
-                              ),
-                              SettingsAction(
-                                key: const ValueKey('import-settings'),
-                                icon: Icons.file_download_outlined,
-                                title: '导入配置',
-                                value: '从 JSON 文件恢复',
-                                trailing: Symbols.chevron_right,
-                                onTap: () =>
-                                    unawaited(_importSettings(context, ref)),
-                              ),
-                            ],
-                          ),
                         if (section == null) ...[
                           const SizedBox(height: 28),
                           Column(
@@ -632,8 +552,8 @@ class SettingsPage extends ConsumerWidget {
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   color: scheme.onSurfaceVariant,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
+                                  fontSize: AppFontSize.caption,
+                                  fontWeight: FontWeight.w600,
                                   letterSpacing: 2,
                                 ),
                               ),
@@ -643,7 +563,7 @@ class SettingsPage extends ConsumerWidget {
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   color: scheme.outline,
-                                  fontSize: 10,
+                                  fontSize: AppFontSize.caption,
                                   fontWeight: FontWeight.w600,
                                   letterSpacing: 2,
                                 ),

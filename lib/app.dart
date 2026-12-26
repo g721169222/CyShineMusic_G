@@ -19,17 +19,19 @@ import 'core/services/storage_location.dart';
 import 'core/device/device_profile.dart';
 import 'core/storage/settings_store.dart';
 import 'core/models/enums.dart' show AppStartupPage;
+import 'theme/liquid_glass_mode.dart';
 import 'core/ui/discovery_focus.dart'
     show
-        capsuleDiscoverFocus,
-        capsuleSongsFocus,
         discoveryFirstLeaderboardRequested,
-        requestFocusUntilFocused;
+        requestDiscoveryFirstLeaderboardFocus,
+        songsStartupFocusRequested;
 import 'core/ui/app_corner.dart';
 import 'core/ui/app_scrollbar.dart';
 import 'core/ui/app_toast.dart';
+import 'core/ui/widgets/app_glass_surface.dart';
 import 'core/ui/widgets/prism_environment.dart';
 import 'core/ui/car_display_layout.dart';
+import 'features/shell/adaptive_app_background.dart';
 import 'features/discovery/current_playlist_completion_loader.dart';
 import 'features/downloads/download_history_store.dart';
 import 'core/music_sources/music_source_controller.dart';
@@ -43,7 +45,9 @@ import 'features/startup/startup_gate.dart';
 import 'core/ui/app_focus_scope.dart';
 import 'router.dart';
 import 'theme/app_motion.dart';
+import 'theme/adaptive_background_mode.dart';
 import 'theme/app_theme.dart';
+import 'theme/app_typography.dart';
 import 'theme/dynamic_color_scheme.dart';
 import 'theme/dynamic_color_status.dart';
 
@@ -160,9 +164,9 @@ class _CyShineMusicAppState extends ConsumerState<CyShineMusicApp>
   }
 
   /// 电视启动页选择：按设置的「启动后显示」把路由切到对应页面，
-  /// 并把首次焦点固定到导航条上对应的页面按钮：
-  /// - 推荐：导航条「推荐」按钮；
-  /// - 列表：导航条「列表」按钮；
+  /// 并把首次焦点落到页面内容上：
+  /// - 推荐：展示的榜单格子；
+  /// - 列表：列表第一行歌曲（歌单尚未加载完时等第一行挂载后再聚焦）；
   /// - 播放：焦点落到「播放/暂停」按钮（由 AppShell 进入播放页时处理）。
   void _applyStartupPageFocus() {
     final page = ref.read(settingsProvider).startupPage;
@@ -171,26 +175,20 @@ class _CyShineMusicAppState extends ConsumerState<CyShineMusicApp>
         DeviceKind.tv;
     switch (page) {
       case AppStartupPage.discovery:
-        discoveryFirstLeaderboardRequested = false;
+        songsStartupFocusRequested = false;
         if (isTv) {
-          requestFocusUntilFocused(
-            capsuleDiscoverFocus,
-            maxTries: 80,
-            interval: const Duration(milliseconds: 150),
-          );
+          discoveryFirstLeaderboardRequested = true;
+          requestDiscoveryFirstLeaderboardFocus();
         }
       case AppStartupPage.songs:
+        discoveryFirstLeaderboardRequested = false;
+        if (isTv) songsStartupFocusRequested = true;
         if (appRouter.routeInformationProvider.value.uri.path != '/songs') {
           appRouter.go('/songs');
         }
-        if (isTv) {
-          requestFocusUntilFocused(
-            capsuleSongsFocus,
-            maxTries: 80,
-            interval: const Duration(milliseconds: 150),
-          );
-        }
       case AppStartupPage.player:
+        discoveryFirstLeaderboardRequested = false;
+        songsStartupFocusRequested = false;
         final uri = appRouter.routeInformationProvider.value.uri;
         if (uri.path != '/player') {
           appRouter.go(
@@ -376,7 +374,7 @@ class _CyShineMusicAppState extends ConsumerState<CyShineMusicApp>
                 settings.useDynamicColor &&
                 lightScheme != null &&
                 darkScheme != null;
-            final lightTheme = AppTheme.fromScheme(
+            final rawLightTheme = AppTheme.fromScheme(
               AppTheme.schemeFor(
                 useDynamicScheme ? lightScheme.primary : settings.themeSeed,
                 Brightness.light,
@@ -385,7 +383,7 @@ class _CyShineMusicAppState extends ConsumerState<CyShineMusicApp>
               style: settings.colorStyle,
               cornerRadius: settings.appCornerRadius,
             );
-            final darkTheme = AppTheme.fromScheme(
+            final rawDarkTheme = AppTheme.fromScheme(
               AppTheme.schemeFor(
                 useDynamicScheme ? darkScheme.primary : settings.themeSeed,
                 Brightness.dark,
@@ -393,6 +391,34 @@ class _CyShineMusicAppState extends ConsumerState<CyShineMusicApp>
               ),
               style: settings.colorStyle,
               cornerRadius: settings.appCornerRadius,
+            );
+            // 自适应背景开启时，页面壳层改用透明底，让根部的播放页背景透出；
+            // 顶部悬浮标题/导航栏在遮罩组件里补半透明底色保证文字可读。
+            final adaptiveBackground =
+                settings.adaptiveBackgroundMode != AdaptiveBackgroundMode.off;
+            ThemeData withAdaptiveBackground(ThemeData theme) {
+              if (!adaptiveBackground) return theme;
+              return theme.copyWith(
+                scaffoldBackgroundColor: Colors.transparent,
+                appBarTheme: theme.appBarTheme.copyWith(
+                  backgroundColor: Colors.transparent,
+                  surfaceTintColor: Colors.transparent,
+                  scrolledUnderElevation: 0,
+                ),
+              );
+            }
+
+            final glassButtons =
+                settings.liquidGlassMode != LiquidGlassMode.none;
+            final lightTheme = withAdaptiveBackground(
+              glassButtons
+                  ? withAppLiquidGlassButtons(rawLightTheme)
+                  : rawLightTheme,
+            );
+            final darkTheme = withAdaptiveBackground(
+              glassButtons
+                  ? withAppLiquidGlassButtons(rawDarkTheme)
+                  : rawDarkTheme,
             );
             final isDark = switch (themeMode) {
               ThemeMode.light => false,
@@ -446,17 +472,26 @@ class _CyShineMusicAppState extends ConsumerState<CyShineMusicApp>
                 // disableAnimations=true，导致全应用（歌词、转场、封面、
                 // 菜单等）的动画都被跳到终态。电视端统一关闭该标记，保证
                 // 软件内所有动画都完整显示；手机/平板仍尊重系统设置。
+                //
+                // 全局字体缩放：四级界面字号（10/14/18/22）通过 textScaler
+                // 按设置比例缩放；歌词与启动页在各自子树里关闭该缩放。
                 final inheritedMedia = MediaQuery.maybeOf(context);
-                final tvMedia =
+                final tvDisableAnimations =
                     deviceKind == DeviceKind.tv &&
-                        inheritedMedia != null &&
-                        (inheritedMedia.disableAnimations ||
-                            inheritedMedia.accessibleNavigation)
-                    ? inheritedMedia.copyWith(
-                        disableAnimations: false,
-                        accessibleNavigation: false,
-                      )
-                    : inheritedMedia;
+                    inheritedMedia != null &&
+                    (inheritedMedia.disableAnimations ||
+                        inheritedMedia.accessibleNavigation);
+                final tvMedia = inheritedMedia?.copyWith(
+                  disableAnimations: tvDisableAnimations
+                      ? false
+                      : inheritedMedia.disableAnimations,
+                  accessibleNavigation: tvDisableAnimations
+                      ? false
+                      : inheritedMedia.accessibleNavigation,
+                  textScaler: TextScaler.linear(
+                    normalizeAppFontScale(settings.fontScale),
+                  ),
+                );
                 final scoped = DeviceKindScope(
                   kind: deviceKind,
                   child: AppFocusScope(
@@ -464,11 +499,15 @@ class _CyShineMusicAppState extends ConsumerState<CyShineMusicApp>
                       value: overlayStyle,
                       child: WideLayoutScope(
                         child: PrismEnvironment(
-                          child: AppToastOverlay(
-                            child: StartupGate(
-                              skipStartupScreen: settings.skipStartupScreen,
-                              onReady: _onStartupReady,
-                              child: child ?? const SizedBox.shrink(),
+                          child: _AppLiquidGlassHost(
+                            child: AppToastOverlay(
+                              child: StartupGate(
+                                skipStartupScreen: settings.skipStartupScreen,
+                                onReady: _onStartupReady,
+                                child: AdaptiveAppBackground(
+                                  child: child ?? const SizedBox.shrink(),
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -476,9 +515,7 @@ class _CyShineMusicAppState extends ConsumerState<CyShineMusicApp>
                     ),
                   ),
                 );
-                if (tvMedia == null || identical(tvMedia, inheritedMedia)) {
-                  return scoped;
-                }
+                if (tvMedia == null) return scoped;
                 return MediaQuery(data: tvMedia, child: scoped);
               },
             );
@@ -516,5 +553,17 @@ class _CyShineMusicAppState extends ConsumerState<CyShineMusicApp>
 
   String _hex(Color color) {
     return '#${color.toARGB32().toRadixString(16).padLeft(8, '0').substring(2).toUpperCase()}';
+  }
+}
+
+class _AppLiquidGlassHost extends ConsumerWidget {
+  const _AppLiquidGlassHost({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final mode = ref.watch(settingsProvider.select((s) => s.liquidGlassMode));
+    return PrismLiquidGlassLayer(mode: mode, child: child);
   }
 }

@@ -11,6 +11,7 @@ import '../player_controller.dart';
 import 'player_palette.dart';
 import 'lyric_motion.dart';
 import '../../../core/ui/app_corner.dart';
+import '../../../theme/app_typography.dart';
 
 /// 迷你歌词字号由播放器设置里的「迷你歌词大小」单独控制（默认 20），
 /// 不再跟随歌词正文字号；行高按固定比例随字号走。
@@ -66,39 +67,42 @@ class MiniLyricsPanel extends ConsumerWidget {
       kMiniLyricFontSizeMax,
     );
 
-    return Semantics(
-      button: true,
-      label: '打开歌词页面',
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(appRectRadius),
-        child: Material(
-          key: const ValueKey('player-mini-lyrics-surface'),
-          color: Colors.transparent,
-          child: InkWell(
-            key: const ValueKey('player-mini-lyrics'),
-            onTap: onOpenLyrics,
-            // 区域高度按最大字号预留、固定不动（专辑图不跟着字号跑）；
-            // 真正可见的歌词窗口永远只有 5 行当前字号的高度，并硬裁切，
-            // 多出来的前行/后行一律不显示。
-            child: SizedBox(
-              height: miniLyricsRegionHeight(),
-              child: Center(
-                child: ClipRect(
-                  child: SizedBox(
-                    height:
-                        _miniLyricVisibleLineCount *
-                            fontSize *
-                            _miniLyricLineHeightRatio +
-                        _miniLyricViewportBleed * 2,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: _miniLyricViewportBleed,
-                      ),
-                      child: _MiniLyricsWindow(
-                        lyrics: vm.lyrics,
-                        activeIndex: vm.activeIndex,
-                        fontWeight: typography.weight,
-                        fontSize: fontSize,
+    return appUnscaledText(
+      context,
+      child: Semantics(
+        button: true,
+        label: '打开歌词页面',
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(appRectRadius),
+          child: Material(
+            key: const ValueKey('player-mini-lyrics-surface'),
+            color: Colors.transparent,
+            child: InkWell(
+              key: const ValueKey('player-mini-lyrics'),
+              onTap: onOpenLyrics,
+              // 区域高度按最大字号预留、固定不动（专辑图不跟着字号跑）；
+              // 真正可见的歌词窗口永远只有 5 行当前字号的高度，并硬裁切，
+              // 多出来的前行/后行一律不显示。
+              child: SizedBox(
+                height: miniLyricsRegionHeight(),
+                child: Center(
+                  child: ClipRect(
+                    child: SizedBox(
+                      height:
+                          _miniLyricVisibleLineCount *
+                              fontSize *
+                              _miniLyricLineHeightRatio +
+                          _miniLyricViewportBleed * 2,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: _miniLyricViewportBleed,
+                        ),
+                        child: _MiniLyricsWindow(
+                          lyrics: vm.lyrics,
+                          activeIndex: vm.activeIndex,
+                          fontWeight: typography.weight,
+                          fontSize: fontSize,
+                        ),
                       ),
                     ),
                   ),

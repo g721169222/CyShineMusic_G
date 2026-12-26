@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../theme/app_motion.dart';
 import '../../../core/ui/app_corner.dart';
+import '../../../core/ui/widgets/app_glass_surface.dart';
+import '../../../theme/app_typography.dart';
 
 class ShellFabMenuAction extends StatelessWidget {
   const ShellFabMenuAction({
@@ -22,8 +24,11 @@ class ShellFabMenuAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final glass = appLiquidGlassEnabled(context);
     final foreground = enabled || selected
-        ? scheme.onSecondaryContainer
+        ? (glass ? scheme.onPrimary : scheme.onSecondaryContainer)
+        : glass
+        ? scheme.onPrimary.withValues(alpha: 0.56)
         : scheme.onSurfaceVariant.withValues(alpha: 0.38);
     final surface = Material(
       color: Colors.transparent,
@@ -45,7 +50,7 @@ class ShellFabMenuAction extends StatelessWidget {
                   style: TextStyle(
                     color: foreground,
                     fontWeight: FontWeight.w600,
-                    fontSize: 14,
+                    fontSize: AppFontSize.body,
                   ),
                 ),
               ],
@@ -54,8 +59,10 @@ class ShellFabMenuAction extends StatelessWidget {
         ),
       ),
     );
-    final content = Material(
-      color: enabled || selected
+    final filled = Material(
+      color: glass
+          ? Colors.transparent
+          : enabled || selected
           ? scheme.secondaryContainer
           : scheme.surfaceContainerHighest,
       elevation: 0,
@@ -63,6 +70,14 @@ class ShellFabMenuAction extends StatelessWidget {
       borderRadius: BorderRadius.circular(kPillCornerRadius),
       child: surface,
     );
+    final content = glass
+        ? appLiveGlassSurface(
+            context,
+            borderRadius: BorderRadius.circular(kPillCornerRadius),
+            tinted: true,
+            child: filled,
+          )
+        : filled;
     return AnimatedOpacity(
       duration: AppMotion.short,
       opacity: enabled || selected ? 1 : 0.62,

@@ -24,6 +24,7 @@ import 'widgets/discovery_helpers.dart';
 import 'widgets/discovery_placeholders.dart';
 import 'widgets/playlist_square_grid.dart';
 import '../../core/ui/app_corner.dart';
+import '../../theme/app_typography.dart';
 
 /// 「精选歌单 · 查看全部」：与官方排行榜的查看全部同构。
 ///
@@ -216,62 +217,65 @@ class _FeaturedPlaylistsPageState extends ConsumerState<FeaturedPlaylistsPage> {
       context.go('/');
     }
 
+    final headerTop =
+        top + (landscape ? portraitContentTopExtent : portraitTopNavExtent + 8);
+    const titleRowHeight = 48.0;
+    final headerHeight = headerTop + titleRowHeight;
+    final titlePadding = EdgeInsets.fromLTRB(
+      contentLeftPadding(context, portrait: 14),
+      0,
+      contentSidePadding(context, portrait: 14),
+      0,
+    );
     return Scaffold(
-      body: AppRefreshIndicator(
-        onRefresh: _reload,
-        child: CustomScrollView(
-          key: PageStorageKey('featured-playlists-${source.code}-scroll'),
-          controller: _controller,
-          physics: const AlwaysScrollableScrollPhysics(
-            parent: BouncingScrollPhysics(),
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: AppRefreshIndicator(
+              onRefresh: _reload,
+              child: CustomScrollView(
+                key: PageStorageKey('featured-playlists-${source.code}-scroll'),
+                controller: _controller,
+                physics: const AlwaysScrollableScrollPhysics(
+                  parent: BouncingScrollPhysics(),
+                ),
+                slivers: [
+                  SliverToBoxAdapter(child: SizedBox(height: headerHeight)),
+                  if (categories.length > 1)
+                    SliverToBoxAdapter(
+                      child: _CategoryFilterBar(
+                        categories: categories,
+                        selectedId: savedCategory,
+                        onSelected: _selectCategory,
+                      ),
+                    ),
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        contentLeftPadding(context, portrait: 14),
+                        6,
+                        contentSidePadding(context, portrait: 14),
+                        14,
+                      ),
+                      child: _buildSummaryRow(context),
+                    ),
+                  ),
+                  ..._buildGrid(context),
+                ],
+              ),
+            ),
           ),
-          slivers: [
-            SliverToBoxAdapter(
-              child: SizedBox(
-                height:
-                    top +
-                    (landscape
-                        ? portraitContentTopExtent
-                        : portraitTopNavExtent + 8),
-              ),
+          Positioned(
+            top: headerTop,
+            left: titlePadding.left,
+            right: titlePadding.right,
+            child: LandscapePageTitleRow(
+              title: '精选歌单',
+              backRelayKey: featuredTopBackFocusKey,
+              onBack: goBack,
             ),
-            SliverPadding(
-              padding: EdgeInsets.fromLTRB(
-                contentLeftPadding(context, portrait: 14),
-                0,
-                contentSidePadding(context, portrait: 14),
-                0,
-              ),
-              sliver: SliverToBoxAdapter(
-                child: LandscapePageTitleRow(
-                  title: '精选歌单',
-                  backRelayKey: featuredTopBackFocusKey,
-                  onBack: goBack,
-                ),
-              ),
-            ),
-            if (categories.length > 1)
-              SliverToBoxAdapter(
-                child: _CategoryFilterBar(
-                  categories: categories,
-                  selectedId: savedCategory,
-                  onSelected: _selectCategory,
-                ),
-              ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  contentLeftPadding(context, portrait: 14),
-                  6,
-                  contentSidePadding(context, portrait: 14),
-                  14,
-                ),
-                child: _buildSummaryRow(context),
-              ),
-            ),
-            ..._buildGrid(context),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -300,7 +304,7 @@ class _FeaturedPlaylistsPageState extends ConsumerState<FeaturedPlaylistsPage> {
                 '${source.label}精选歌单',
                 style: Theme.of(
                   context,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 2),
               Text(
@@ -455,8 +459,8 @@ class _CategoryFilterBar extends StatelessWidget {
                   selected: selected,
                   showCheckmark: false,
                   labelStyle: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    fontSize: AppFontSize.caption,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
                     color: selected
                         ? scheme.onSecondaryContainer
                         : scheme.onSurfaceVariant,

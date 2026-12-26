@@ -464,11 +464,18 @@ class TonalButtonTheme extends StatelessWidget {
     final filledPane = paneOf(
       (states) => !states.contains(WidgetState.disabled),
     );
+    final outlinedPane = paneOf((_) => false);
     final filledFill = grouped
         ? fill
         : filledPane == null
         ? null
         : Colors.transparent;
+    final circleBorder = BorderSide(
+      color: colorScheme.brightness == Brightness.light
+          ? colorScheme.outlineVariant
+          : colorScheme.outlineVariant.withValues(alpha: 0.32),
+      width: 1,
+    );
     final themed = ButtonTheme(
       data: ButtonTheme.of(context).copyWith(
         icon: ButtonStyle.from(
@@ -485,7 +492,7 @@ class TonalButtonTheme extends StatelessWidget {
           backgroundBuilder: feedback(iconPane),
           pressLook: PressLook.none,
           ringStandsOff: paned,
-        ),
+        ).merge(ButtonStyle(side: WidgetStatePropertyAll(circleBorder))),
         filled: ButtonStyle.from(
           backgroundColor: filledFill,
           disabledBackgroundColor: filledFill,
@@ -503,6 +510,16 @@ class TonalButtonTheme extends StatelessWidget {
           pressLook: PressLook.none,
           ringStandsOff: !grouped,
         ),
+        outlined: outlinedPane == null
+            ? null
+            : ButtonStyle.from(
+                backgroundColor: Colors.transparent,
+                foregroundColor: colorScheme.onSurface,
+                backgroundBuilder: feedback(outlinedPane),
+                ringStandsOff: true,
+              ).merge(
+                ButtonStyle(side: WidgetStateProperty.all(BorderSide.none)),
+              ),
       ),
       child: IconTheme.merge(data: const IconThemeData(fill: 1), child: child),
     );

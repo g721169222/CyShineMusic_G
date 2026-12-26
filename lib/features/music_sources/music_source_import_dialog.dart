@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/device/device_profile.dart';
 import '../../core/ui/focusable_tap.dart';
+import '../../core/ui/widgets/app_confirmation_buttons.dart';
 
 Future<String?> showMusicSourceUrlDialog(BuildContext context) async {
   final disposed = Completer<void>();
@@ -61,28 +62,22 @@ class _MusicSourceUrlDialogState extends State<_MusicSourceUrlDialog> {
           },
         ),
       ),
+      actionsPadding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
       actions: [
-        TvButtonFocus(
-          autofocus: true,
-          debugLabel: 'music-source-url-cancel',
-          onPressed: () => Navigator.of(context).pop(),
-          child: TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('取消'),
-          ),
-        ),
-        ValueListenableBuilder<TextEditingValue>(
-          valueListenable: _controller,
-          builder: (context, value, _) => TvButtonFocus(
-            debugLabel: 'music-source-url-confirm',
-            onPressed: _isHttpUrl(value.text)
-                ? () => Navigator.of(context).pop(value.text.trim())
-                : null,
-            child: FilledButton(
-              onPressed: _isHttpUrl(value.text)
+        SizedBox(
+          width: double.maxFinite,
+          child: ValueListenableBuilder<TextEditingValue>(
+            valueListenable: _controller,
+            builder: (context, value, _) => AppConfirmationButtons(
+              autofocusCancel: true,
+              autofocusConfirm: false,
+              cancelDebugLabel: 'music-source-url-cancel',
+              confirmDebugLabel: 'music-source-url-confirm',
+              onCancel: () => Navigator.of(context).pop(),
+              onConfirm: _isHttpUrl(value.text)
                   ? () => Navigator.of(context).pop(value.text.trim())
                   : null,
-              child: const Text('导入'),
+              confirmChild: const Text('导入'),
             ),
           ),
         ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -6,8 +7,10 @@ import '../../core/music_sources/music_source_controller.dart';
 import '../../core/music_sources/music_source_models.dart';
 import '../../core/music_sources/music_source_runtime.dart';
 import '../../core/music_sources/music_source_updates.dart';
+import '../../core/ui/app_corner.dart';
 import '../../core/ui/app_toast.dart';
 import '../../core/ui/focusable_tap.dart';
+import '../../core/ui/widgets/header_control_style.dart';
 
 /// 设置 → 音源管理里点「更新」时弹出的更新窗口。
 /// 不再做启动/后台主动检测：只有手动检查发现更新后才显示这个弹窗。
@@ -131,83 +134,76 @@ class MusicSourceUpdateDialogState
         actions: [
           SizedBox(
             width: 420,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
+            child: Row(
+              spacing: 12,
               children: [
-                Align(
-                  alignment: Alignment.centerRight,
-                  // 电视：对话框出现即自动聚焦「稍后」，遥控器确认键
-                  // 立刻可用，防止模态遮罩把全局操作锁死。
+                Expanded(
+                  child: TvButtonFocus(
+                    debugLabel: 'music-source-update-copy-url',
+                    onPressed: _updating ? null : _copyUrl,
+                    borderRadius: pillBorderRadius,
+                    child: SizedBox(
+                      height: 48,
+                      child: OutlinedButton(
+                        onPressed: _updating ? null : _copyUrl,
+                        style: capsuleSecondaryButtonStyle(context),
+                        child: const Text('复制 URL', maxLines: 1),
+                      ),
+                    ),
+                  ),
+                ),
+                Expanded(
                   child: TvButtonFocus(
                     autofocus: true,
                     debugLabel: 'music-source-update-later',
                     onPressed: _updating
                         ? null
                         : () => Navigator.of(context).pop(),
-                    child: TextButton(
-                      onPressed: _updating
-                          ? null
-                          : () => Navigator.of(context).pop(),
-                      child: const Text('稍后'),
+                    borderRadius: pillBorderRadius,
+                    child: SizedBox(
+                      height: 48,
+                      child: OutlinedButton(
+                        onPressed: _updating
+                            ? null
+                            : () => Navigator.of(context).pop(),
+                        style: capsuleSecondaryButtonStyle(context),
+                        child: const Text('稍后更新', maxLines: 1),
+                      ),
                     ),
                   ),
                 ),
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TvButtonFocus(
-                        debugLabel: 'music-source-update-copy-url',
-                        onPressed: _updating ? null : _copyUrl,
-                        child: SizedBox(
-                          height: 48,
-                          child: OutlinedButton.icon(
-                            onPressed: _updating ? null : _copyUrl,
-                            style: OutlinedButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                              ),
-                            ),
-                            icon: const Icon(Icons.copy_rounded, size: 18),
-                            label: const Text('复制 URL', maxLines: 1),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: TvButtonFocus(
-                        debugLabel: 'music-source-update-confirm',
+                Expanded(
+                  child: TvButtonFocus(
+                    debugLabel: 'music-source-update-confirm',
+                    onPressed: _updating ? null : _update,
+                    borderRadius: pillBorderRadius,
+                    child: SizedBox(
+                      height: 48,
+                      child: FilledButton(
                         onPressed: _updating ? null : _update,
-                        child: SizedBox(
-                          height: 48,
-                          child: FilledButton(
-                            onPressed: _updating ? null : _update,
-                            style: FilledButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                              ),
-                            ),
-                            child: _updating
-                                ? const Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      SizedBox.square(
-                                        dimension: 16,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                        ),
+                        style: capsulePrimaryButtonStyle(context),
+                        child: _updating
+                            ? FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    SizedBox.square(
+                                      dimension: 16,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: theme.colorScheme.onPrimary,
                                       ),
-                                      SizedBox(width: 8),
-                                      Text('更新中…'),
-                                    ],
-                                  )
-                                : const Text('立即更新'),
-                          ),
-                        ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    const Text('更新中…'),
+                                  ],
+                                ),
+                              )
+                            : const Text('立即更新', maxLines: 1),
                       ),
                     ),
-                  ],
+                  ),
                 ),
               ],
             ),

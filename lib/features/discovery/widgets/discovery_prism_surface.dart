@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../../../theme/app_motion.dart';
 import '../../../core/ui/app_corner.dart';
+import '../../../core/ui/widgets/app_glass_surface.dart';
+import '../../../core/ui/widgets/header_control_style.dart';
 
-/// Discovery elevated interactive surface (solid outlined card).
+/// Discovery elevated interactive surface: 关闭按钮风格时为白底细描边，
+/// 标准/增强为旧版液态玻璃静态表面。
 class DiscoveryPrismSurface extends StatelessWidget {
   const DiscoveryPrismSurface({
     super.key,
@@ -20,19 +23,12 @@ class DiscoveryPrismSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final content = padding == null
-        ? child
-        : Padding(padding: padding!, child: child);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: tint ?? scheme.surfaceContainer,
-        borderRadius: borderRadius ?? appRectBorderRadius,
-        border: Border.all(
-          color: scheme.outlineVariant.withValues(alpha: 0.28),
-        ),
-      ),
-      child: content,
+    return AppGlassSurface(
+      borderRadius: borderRadius ?? appRectBorderRadius,
+      fill: tint ?? miniPlayerSurfaceFill(context),
+      border: miniPlayerSurfaceBorder(context),
+      padding: padding,
+      child: child,
     );
   }
 }

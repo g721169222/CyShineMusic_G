@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/ui/widgets/app_glass_surface.dart';
 import '../../../core/ui/widgets/header_control_style.dart';
 import '../../../core/ui/app_corner.dart';
 
@@ -155,6 +156,8 @@ class CapsuleSurface extends StatelessWidget {
     required this.child,
     this.padding = EdgeInsets.zero,
     this.radius,
+    this.fillColor,
+    this.glass = false,
   });
 
   final Widget child;
@@ -163,11 +166,28 @@ class CapsuleSurface extends StatelessWidget {
   /// 指定圆角；缺省跟随「设置 → 圆角尺寸」，传 [kPillCornerRadius] 为全圆角胶囊。
   final double? radius;
 
+  /// 覆盖胶囊底色（如搜索框使用小米风格的浅灰/深灰填充）。
+  final Color? fillColor;
+
+  /// 是否参与「按钮风格」液态玻璃切换（搜索框等胶囊控件）。
+  final bool glass;
+
   @override
   Widget build(BuildContext context) {
     final inner = Padding(padding: padding, child: child);
+    final r = radius ?? miniPlayerSurfaceRadius;
+    if (glass && appLiquidGlassEnabled(context)) {
+      return appLiveGlassSurface(
+        context,
+        borderRadius: BorderRadius.circular(r),
+        child: inner,
+      );
+    }
+    final decoration = miniPlayerSurfaceDecoration(context, radius: radius);
     return DecoratedBox(
-      decoration: miniPlayerSurfaceDecoration(context, radius: radius),
+      decoration: fillColor == null
+          ? decoration
+          : decoration.copyWith(color: fillColor),
       child: inner,
     );
   }
@@ -193,7 +213,15 @@ class FloatingHeaderScrim extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final surface = backgroundColor ?? Theme.of(context).colorScheme.surface;
+    final theme = Theme.of(context);
+    final adaptiveBackground = theme.scaffoldBackgroundColor.a == 0;
+    final requested = backgroundColor ?? theme.colorScheme.surface;
+    // 自适应背景模式下页面底色是透明的；顶部渐变遮罩改用半透明页面色，
+    // 既让背景透出来，又压住从标题下方穿过的滚动内容。
+    final surface =
+        requested.a == 0 || (adaptiveBackground && backgroundColor == null)
+        ? theme.colorScheme.surface.withValues(alpha: 0.86)
+        : requested;
     final solid = opaqueUntil.clamp(0.0, 1.0);
     return SizedBox(
       height: height,

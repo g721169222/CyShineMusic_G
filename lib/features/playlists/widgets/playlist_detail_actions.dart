@@ -59,7 +59,7 @@ class PlaylistDetailActions extends StatelessWidget {
           onPressed: loading ? null : onPlay,
           style: loading
               ? FilledButton.styleFrom(
-                  disabledBackgroundColor: scheme.secondaryContainer,
+                  disabledBackgroundColor: Colors.transparent,
                   disabledForegroundColor: scheme.onSecondaryContainer,
                 )
               : null,
@@ -79,7 +79,7 @@ class PlaylistDetailActions extends StatelessWidget {
           onPressed: loading ? null : onFavorite,
           style: loading
               ? FilledButton.styleFrom(
-                  disabledBackgroundColor: scheme.secondaryContainer,
+                  disabledBackgroundColor: Colors.transparent,
                   disabledForegroundColor: scheme.onSecondaryContainer,
                 )
               : null,

@@ -6,7 +6,6 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../../core/services/embedded_artwork_cache.dart';
 import '../../../core/ui/cover_image_source.dart';
@@ -16,12 +15,11 @@ import '../../downloads/download_history_store.dart';
 import '../../downloads/download_progress.dart';
 import 'song_row_actions.dart';
 import '../../../core/ui/app_corner.dart';
-import '../../search/widgets/search_result_tile.dart';
+import 'song_row_chrome.dart';
 
 // 与歌单详情页的歌曲行（SearchResultTile：封面 44 / 行高 62）共用同一套尺寸，
 // 横竖屏列表的行距、封面和字号才统一。
 const double _songRowCoverSize = kSongRowCoverSize;
-const double _songRowMinHeight = kSongRowMinHeight;
 
 class SongRow extends ConsumerWidget {
   const SongRow({
@@ -67,7 +65,6 @@ class SongRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final scheme = Theme.of(context).colorScheme;
     final music = playlistMode ? entry.musicInfo : null;
     final task = music == null
         ? null
@@ -78,156 +75,67 @@ class SongRow extends ConsumerWidget {
           );
     final subtitle = _subtitle(entry);
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final shortDuration = reduceMotion ? Duration.zero : AppMotion.short;
     final mediumDuration = reduceMotion ? Duration.zero : AppMotion.medium;
-    final backgroundColor = selected
-        ? scheme.primaryContainer.withValues(alpha: 0.56)
-        : playing
-        ? scheme.primaryContainer.withValues(alpha: 0.2)
-        : Colors.transparent;
-    final titleColor = selected
-        ? scheme.onPrimaryContainer
-        : playing
-        ? scheme.primary
-        : scheme.onSurface;
-    final supportingColor = selected
-        ? scheme.onPrimaryContainer.withValues(alpha: 0.8)
-        : playing
-        ? scheme.primary.withValues(alpha: 0.86)
-        : scheme.onSurfaceVariant;
+    final sourceLabel = entry.sourceCode == 'all' ? '本地' : entry.source.label;
 
-    return AnimatedContainer(
-      duration: shortDuration,
-      curve: AppMotion.emphasized,
-      constraints: const BoxConstraints(minHeight: _songRowMinHeight),
-      color: backgroundColor,
-      child: Material(
-        color: Colors.transparent,
-        child: Semantics(
-          button: true,
-          selected: batchMode && selected,
-          hint: batchMode ? '轻触选择歌曲' : '轻触播放',
-          child: InkWell(
-            // 整行不参与遥控焦点，行内只有圆形操作按钮可聚焦。
-            canRequestFocus: false,
-            onTap: batchMode ? onToggleSelected : onPlay,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(4, 2, 2, 2),
-              child: Row(
-                children: [
-                  _SongCover(entry: entry, artworkVersion: artworkVersion),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            if (playing) ...[
-                              _PlayingEqualizer(
-                                key: ValueKey('song-playing-${entry.id}'),
-                                active: playingActive,
-                              ),
-                              const SizedBox(width: 6),
-                            ],
-                            Expanded(
-                              child: Text(
-                                entry.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: titleColor,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                  height: 1.1,
-                                  letterSpacing: 0,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 2),
-                        Row(
-                          children: [
-                            _QualityBadge(code: entry.qualityCode),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: Text(
-                                subtitle,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: supportingColor,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w500,
-                                  height: 1.08,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  AnimatedSize(
-                    duration: mediumDuration,
-                    curve: AppMotion.emphasized,
-                    alignment: Alignment.centerRight,
-                    child: AnimatedSwitcher(
-                      duration: mediumDuration,
-                      switchInCurve: AppMotion.emphasizedDecelerate,
-                      switchOutCurve: AppMotion.emphasizedAccelerate,
-                      transitionBuilder: (child, animation) {
-                        final offset = Tween<Offset>(
-                          begin: const Offset(0.18, 0),
-                          end: Offset.zero,
-                        ).animate(animation);
-                        return FadeTransition(
-                          opacity: animation,
-                          child: SlideTransition(
-                            position: offset,
-                            child: child,
-                          ),
-                        );
-                      },
-                      child: batchMode
-                          ? SizedBox.square(
-                              key: const ValueKey('song-select-action'),
-                              dimension: 48,
-                              child: Center(
-                                child: prism.Checkbox(
-                                  value: selected,
-                                  isCircle: true,
-                                  onChanged: (_) => onToggleSelected(),
-                                ),
-                              ),
-                            )
-                          : onlineMode
-                          ? SongRowActionButtons.online(
-                              key: ValueKey('song-actions-${entry.id}'),
-                              onPlay: onPlay,
-                              onDownload: onDownload,
-                              onAddToPlaylist: onAddToPlaylist,
-                              downloadTask: task,
-                              reverse: reverseActions,
-                              playFocusNode: playFocusNode,
-                            )
-                          : SongRowActionButtons.local(
-                              key: ValueKey('song-actions-${entry.id}'),
-                              onPlay: onPlay,
-                              onAddNext: onAddNext,
-                              onAddToPlaylist: onAddToPlaylist,
-                              reverse: reverseActions,
-                              playFocusNode: playFocusNode,
-                            ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+    return SongRowLayout(
+      card: SongRowCard(
+        cover: _SongCover(entry: entry, artworkVersion: artworkVersion),
+        title: entry.name,
+        subtitle: subtitle,
+        sourceLabel: sourceLabel,
+        qualityCode: entry.qualityCode,
+        onTap: batchMode ? onToggleSelected : onPlay,
+        selected: batchMode && selected,
+        playing: playing,
+        leading: playing
+            ? _PlayingEqualizer(
+                key: ValueKey('song-playing-${entry.id}'),
+                active: playingActive,
+              )
+            : null,
+        focusNode: playFocusNode,
+        semanticHint: batchMode ? '轻触选择歌曲' : '轻触播放',
+      ),
+      trailing: AnimatedSize(
+        duration: mediumDuration,
+        curve: AppMotion.emphasized,
+        alignment: Alignment.centerRight,
+        child: AnimatedSwitcher(
+          duration: mediumDuration,
+          switchInCurve: AppMotion.emphasizedDecelerate,
+          switchOutCurve: AppMotion.emphasizedAccelerate,
+          transitionBuilder: (child, animation) {
+            final offset = Tween<Offset>(
+              begin: const Offset(0.18, 0),
+              end: Offset.zero,
+            ).animate(animation);
+            return FadeTransition(
+              opacity: animation,
+              child: SlideTransition(position: offset, child: child),
+            );
+          },
+          child: batchMode
+              ? SongRowSelectionSlot(
+                  key: const ValueKey('song-select-action'),
+                  value: selected,
+                  onChanged: (_) => onToggleSelected(),
+                  reverse: reverseActions,
+                )
+              : onlineMode
+              ? SongRowActionButtons.online(
+                  key: ValueKey('song-actions-${entry.id}'),
+                  onDownload: onDownload,
+                  onAddToPlaylist: onAddToPlaylist,
+                  downloadTask: task,
+                  reverse: reverseActions,
+                )
+              : SongRowActionButtons.local(
+                  key: ValueKey('song-actions-${entry.id}'),
+                  onAddNext: onAddNext,
+                  onAddToPlaylist: onAddToPlaylist,
+                  reverse: reverseActions,
+                ),
         ),
       ),
     );
@@ -453,61 +361,6 @@ class _SongCoverState extends State<_SongCover> {
         filterQuality: FilterQuality.medium,
         placeholder: (_, _) => placeholder,
         errorWidget: (_, _, _) => placeholder,
-      ),
-    );
-  }
-}
-
-class _QualityBadge extends StatelessWidget {
-  const _QualityBadge({required this.code});
-
-  final String code;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final raw = code.trim();
-    final normalized = raw.toLowerCase();
-    final isHiRes =
-        normalized.contains('hi') ||
-        normalized.contains('hr') ||
-        normalized.contains('master');
-    final isLossless =
-        isHiRes ||
-        normalized.contains('flac') ||
-        normalized.contains('lossless') ||
-        normalized.contains('sq');
-
-    final (label, backgroundColor, foregroundColor) = isHiRes
-        ? ('Hi-Res', scheme.tertiaryContainer, scheme.onTertiaryContainer)
-        : isLossless
-        ? ('无损', scheme.secondaryContainer, scheme.onSecondaryContainer)
-        : (
-            raw.isEmpty ? '标准' : raw.toUpperCase(),
-            scheme.surfaceContainerHighest,
-            scheme.onSurfaceVariant,
-          );
-
-    // 与平台徽标（SourceBadge）同一套药丸尺寸：最小 25×16、字号 8.75 / 600。
-    return Container(
-      constraints: const BoxConstraints(minWidth: 25, minHeight: 16),
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-      decoration: BoxDecoration(
-        color: backgroundColor,
-        borderRadius: BorderRadius.circular(kPillCornerRadius),
-      ),
-      alignment: Alignment.center,
-      child: Text(
-        label,
-        maxLines: 1,
-        textAlign: TextAlign.center,
-        style: TextStyle(
-          color: foregroundColor,
-          fontSize: 8.75,
-          fontWeight: FontWeight.w600,
-          height: 1,
-          letterSpacing: 0,
-        ),
       ),
     );
   }

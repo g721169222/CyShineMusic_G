@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:toastification/toastification.dart';
 import './app_corner.dart';
+import '../../theme/app_typography.dart';
 
 enum AppToastType { info, success, warning, error }
 
@@ -239,8 +240,8 @@ class _ToastCapsule extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: scheme.onSurface,
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
+                fontSize: AppFontSize.body,
+                fontWeight: FontWeight.w400,
                 height: 1.25,
               ),
             ),
